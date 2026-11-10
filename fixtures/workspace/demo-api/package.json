@@ -1,0 +1,1 @@
+{"name":"demo-api","private":true,"scripts":{"dev":"node -e \"setInterval(()=>console.log('tick'),3000)\""}}

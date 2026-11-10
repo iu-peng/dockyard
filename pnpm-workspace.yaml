@@ -1,0 +1,4 @@
+# 仅允许 Vite 所需的 esbuild 安装脚本。
+# https://pnpm.io/settings/build#allowbuilds
+allowBuilds:
+  esbuild: true

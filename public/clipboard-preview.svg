@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" rx="24" fill="#17211d"/>
+  <circle cx="524" cy="66" r="170" fill="#b9f57d" opacity=".86"/>
+  <circle cx="100" cy="378" r="210" fill="#2f6f5c" opacity=".7"/>
+  <rect x="58" y="58" width="334" height="284" rx="18" fill="#f3f5ed"/>
+  <rect x="86" y="92" width="120" height="12" rx="6" fill="#26372f"/>
+  <rect x="86" y="126" width="260" height="1" fill="#cdd5ca"/>
+  <rect x="86" y="158" width="76" height="144" rx="10" fill="#dfe5da"/>
+  <rect x="186" y="158" width="160" height="18" rx="7" fill="#87ab64"/>
+  <rect x="186" y="196" width="126" height="10" rx="5" fill="#c5cdc0"/>
+  <rect x="186" y="220" width="142" height="10" rx="5" fill="#c5cdc0"/>
+  <rect x="186" y="262" width="82" height="40" rx="10" fill="#1d3028"/>
+  <text x="432" y="328" fill="#f3f5ed" font-family="monospace" font-size="20" text-anchor="middle">DOCK / 01</text>
+</svg>

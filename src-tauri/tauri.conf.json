@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dockyard",
+  "version": "0.1.0",
+  "identifier": "com.dockyard.dev",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Dockyard",
+        "width": 1200,
+        "height": 800,
+        "center": true,
+        "minWidth": 900,
+        "minHeight": 600,
+        "decorations": true,
+        "hiddenTitle": true,
+        "titleBarStyle": "Overlay",
+        "resizable": true,
+        "create": false,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost; script-src 'self'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/clipboard/**"
+        ]
+      }
+    },
+    "macOSPrivateApi": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "category": "DeveloperTool",
+    "copyright": "Dockyard prototype",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "resources": {
+      "../node_modules/yarn/lib/cli.js": "tools/yarn/lib/cli.js",
+      "../node_modules/yarn/lib/v8-compile-cache.js": "tools/yarn/lib/v8-compile-cache.js",
+      "../node_modules/yarn/bin/yarn.js": "tools/yarn/bin/yarn.js",
+      "../node_modules/yarn/package.json": "tools/yarn/package.json",
+      "../node_modules/yarn/LICENSE": "tools/yarn/LICENSE"
+    },
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
+}
