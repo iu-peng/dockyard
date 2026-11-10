@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-const colors = ['#29352c', '#ff8888', '#b8ee83', '#efcb7b', '#85bbff', '#c7a1f3', '#87dace', '#e6eee8']
+const colors = ['#29352c', '#ff8888', '#3fd39c', '#efcb7b', '#85bbff', '#c7a1f3', '#87dace', '#e6eee8']
 
 /** Render ANSI SGR colors as React text, without interpreting log output as HTML. */
 export default function LogText({ text, tone }: { text: string; tone: string }) {
