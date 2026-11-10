@@ -492,30 +492,27 @@ fn memo_file_name(title: &str) -> String {
     if short.is_empty() { "未命名备忘录.md".to_string() } else { format!("{short}.md") }
 }
 
-fn panel_origin(icon_x: f64, icon_y: f64, icon_width: f64, icon_height: f64,
-    screen_left: f64, screen_width: f64, scale: f64) -> (i32, i32) {
+// 悬浮面板位置：窗口水平居中对齐状态栏图标，顶部贴图标下沿。
+// tray-icon 在 macOS 上返回的 rect 已是物理像素、左上原点坐标，直接可用。
+// 不再查询显示器或用显示器原点做 clamp：多显示器下显示器原点往往不为 0，
+// 一旦选错屏幕，clamp 会把窗口整体推到另一块屏（用户看到「跑到别处」）。
+// 越界部分交给 macOS 自动约束回屏幕可见区域。
+fn panel_origin(icon_x: f64, icon_y: f64, icon_width: f64, icon_height: f64, scale: f64) -> (i32, i32) {
     let width = 340.0 * scale;
-    let left = screen_left + 8.0 * scale;
-    let right = screen_left + screen_width - width - 8.0 * scale;
-    let x = (icon_x + icon_width / 2.0 - width / 2.0).clamp(left, right.max(left));
-    (x.round() as i32, (icon_y + icon_height + 4.0 * scale).round() as i32)
+    let x = icon_x + icon_width / 2.0 - width / 2.0;
+    let y = icon_y + icon_height + 4.0 * scale;
+    (x.round() as i32, y.round() as i32)
 }
 
 fn position_quick_window(app: &AppHandle, rect: tauri::Rect) {
     let Some(window) = app.get_webview_window("quick") else { return };
-    // Tray event rectangles carry their coordinate units; convert using the
-    // monitor beneath the clicked icon rather than assuming the primary screen.
-    let anchor = rect.position.to_physical::<f64>(1.0);
-    let monitor = app.monitor_from_point(anchor.x, anchor.y).ok().flatten()
-        .or_else(|| app.primary_monitor().ok().flatten());
-    if let Some(monitor) = monitor {
-        let scale = monitor.scale_factor();
-        let position = rect.position.to_physical::<f64>(scale);
-        let size = rect.size.to_physical::<f64>(scale);
-        let (x, y) = panel_origin(position.x, position.y, size.width, size.height,
-            monitor.position().x as f64, monitor.size().width as f64, scale);
-        let _ = window.set_position(Position::Physical(PhysicalPosition { x, y }));
-    }
+    let scale = app.primary_monitor().ok().flatten()
+        .map(|monitor| monitor.scale_factor())
+        .unwrap_or(1.0);
+    let icon = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    let (x, y) = panel_origin(icon.x, icon.y, size.width, size.height, scale);
+    let _ = window.set_position(Position::Physical(PhysicalPosition { x, y }));
 }
 
 /// 菜单栏图标：未展开时用中空描边版，展开悬浮面板时用实体版。
@@ -809,10 +806,13 @@ mod tests {
     }
 
     #[test]
-    fn quick_panel_tracks_icon_and_stays_on_its_screen() {
-        assert_eq!(panel_origin(600.0, 0.0, 40.0, 48.0, 0.0, 2880.0, 2.0), (280, 56));
-        assert_eq!(panel_origin(2800.0, 0.0, 40.0, 48.0, 0.0, 2880.0, 2.0), (2184, 56));
-        assert_eq!(panel_origin(-1500.0, -1452.0, 40.0, 48.0, -3840.0, 3840.0, 2.0), (-1820, -1396));
+    fn quick_panel_anchors_to_tray_icon() {
+        // 图标居中：窗口水平居中于图标，顶部贴图标下沿（2x Retina）。
+        assert_eq!(panel_origin(1160.0, 0.0, 68.0, 48.0, 2.0), (854, 56));
+        // 图标靠左：窗口左边缘允许越界，由 macOS 约束回可见区域。
+        assert_eq!(panel_origin(60.0, 0.0, 68.0, 48.0, 2.0), (-246, 56));
+        // 1x 屏同样按物理像素计算，不依赖显示器原点。
+        assert_eq!(panel_origin(300.0, 0.0, 34.0, 24.0, 1.0), (147, 28));
     }
 
     #[test]
