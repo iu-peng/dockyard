@@ -444,7 +444,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .panel-header-actions .icon-button { width: 27px; height: 27px; }
 .panel-tabs { height: 34px; flex: 0 0 34px; display: flex; align-items: stretch; padding: 0 10px; gap: 4px; border-bottom: 1px solid var(--border-soft); }
 .panel-tabs button { display: flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); font-size: 10.5px; padding: 0 8px; border-bottom: 2px solid transparent; }
-.panel-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.panel-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.panel-tabs button.active span { background: var(--accent-soft); color: var(--accent); }
 .panel-tabs button span { font-size: 8px; min-width: 14px; height: 14px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-hover); }
 .panel-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
 .panel-section { padding: 12px 0; border-bottom: 1px solid var(--border-soft); }
