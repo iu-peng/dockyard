@@ -1,0 +1,45 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import type { ClipboardItem } from '../../types'
+import { fromWire } from './clipboard'
+import type {
+  BootstrapData,
+  ClipboardItemWire,
+  ProcessLogEvent,
+  ProcessStateEvent,
+} from './types'
+
+/** 启动时一次性读取项目、扫描根目录与数据目录。 */
+export async function bootstrapNative(): Promise<BootstrapData> {
+  return invoke<BootstrapData>('get_bootstrap')
+}
+
+export function onProcessLog(callback: (event: ProcessLogEvent) => void) {
+  return listen<ProcessLogEvent>('process-log', (event) => callback(event.payload))
+}
+
+export function onProcessState(callback: (event: ProcessStateEvent) => void) {
+  return listen<ProcessStateEvent>('process-state', (event) => callback(event.payload))
+}
+
+export function onClipboardUpdated(callback: (items: ClipboardItem[]) => void) {
+  return listen<ClipboardItemWire[]>('clipboard-updated', (event) =>
+    callback(event.payload.map(fromWire)),
+  )
+}
+
+export function onClipboardPauseChanged(callback: (paused: boolean) => void) {
+  return listen<boolean>('clipboard-pause-changed', (event) => callback(event.payload))
+}
+
+export function onClipboardSkipped(callback: (message: string) => void) {
+  return listen<string>('clipboard-skipped', (event) => callback(event.payload))
+}
+
+export function onQuitRequested(callback: () => void) {
+  return listen('quit-requested', callback)
+}
+
+export function onNavigate(callback: (view: string) => void) {
+  return listen<string>('navigate-to', (event) => callback(event.payload))
+}

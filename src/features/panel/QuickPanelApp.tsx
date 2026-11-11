@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import {
+  Clipboard, ExternalLink, FolderKanban, LogOut, Network, NotebookPen, RefreshCw, Search, Settings,
+} from 'lucide-react'
+import { BrandMark } from '../../components/layout/BrandMark'
+import { Button, IconButton } from '../../components/ui'
+import { cn } from '../../lib/cn'
+import { initialClipboard, initialProjects } from '../../data/seed'
+import useWorkspaceTheme from '../../hooks/useWorkspaceTheme'
+import {
+  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardUpdated, onProcessState,
+} from '../../lib/backend'
+import type { ClipboardItem, Project, QuickCommand, ViewId } from '../../types'
+import ClipboardPage from '../clipboard/ClipboardPage'
+import { PanelProjects } from './components/PanelProjects'
+import { PanelServices } from './components/PanelServices'
+
+type PanelTab = 'projects' | 'services' | 'clipboard'
+
+/** 菜单栏悬浮面板：项目、服务与剪切板的快速入口。 */
+export default function QuickPanelApp() {
+  const [projects, setProjects] = useState<Project[]>(isTauri ? [] : initialProjects)
+  const [clipboard, setClipboard] = useState<ClipboardItem[]>(isTauri ? [] : initialClipboard)
+  const [paused, setPaused] = useState(false)
+  const [tab, setTab] = useState<PanelTab>('projects')
+  const [query, setQuery] = useState('')
+  const [confirmQuit, setConfirmQuit] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [theme] = useWorkspaceTheme()
+  const [loading, setLoading] = useState(false)
+  const [serviceRefresh, setServiceRefresh] = useState(0)
+  const [serviceSpinning, setServiceSpinning] = useState(false)
+
+  const flash = useCallback((message: string, description?: string) => {
+    setFeedback(description ? `${message} · ${description}` : message)
+    window.setTimeout(() => setFeedback(''), 3200)
+  }, [])
+
+  const load = useCallback(async () => {
+    if (!isTauri) return
+    const [bootstrap, items, pauseState] = await Promise.all([bootstrapNative(), backend.getClipboardItems(), backend.getClipboardPaused()])
+    setProjects(bootstrap.projects)
+    setClipboard(items)
+    setPaused(pauseState)
+  }, [])
+
+  useEffect(() => {
+    void load().catch((error) => flash('读取本地数据失败', String(error)))
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('[role="dialog"]')) {
+        if (isTauri) void backend.hideQuickWindow()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    const unlisteners = isTauri ? [
+      listen('quick-opened', () => { setConfirmQuit(false); void load().catch((error) => flash(String(error))) }),
+      listen('projects-updated', () => void load()),
+      onProcessState((event) => setProjects((current) => current.map((project) => project.id === event.projectId ? { ...project, status: event.status, port: event.port } : project))),
+      onClipboardUpdated(setClipboard),
+      onClipboardPauseChanged(setPaused),
+    ] : []
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      unlisteners.forEach((item) => void item.then((off) => off()))
+    }
+  }, [load, flash])
+
+  const openMain = async (view: ViewId) => {
+    if (!isTauri) { window.location.href = `/?view=${view}`; return }
+    try { await backend.showMainWindow(view); await backend.hideQuickWindow() }
+    catch (error) { flash('打开失败', String(error)) }
+  }
+
+  const run = async (project: Project, quick?: QuickCommand) => {
+    setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'starting' } : item))
+    try {
+      if (isTauri) { if (quick) await backend.runQuickCommand(project.id, quick.id); else await backend.start(project.id) }
+      else setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'running' } : item))
+      flash(`正在运行 ${quick?.name ?? 'Dev'}`)
+    } catch (error) {
+      setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'stopped' } : item))
+      flash('启动失败', String(error))
+    }
+  }
+
+  const stop = async (project: Project) => {
+    try { if (isTauri) await backend.stop(project.id)
+      else setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'stopped', port: undefined } : item))
+      flash('停止结果', `${project.name} 已停止`)
+    } catch (error) { flash('停止失败', String(error)) }
+  }
+
+  const restart = async (project: Project) => {
+    try { if (isTauri) await backend.restart(project.id); else await run(project); flash('正在重启') }
+    catch (error) { flash('重启失败', String(error)) }
+  }
+
+  const openProject = async (project: Project, target: string) => {
+    try { if (isTauri) await backend.openProject(project.id, target); else flash(`在 ${target} 打开`, project.name) }
+    catch (error) { flash('打开失败', String(error)) }
+  }
+
+  const copyPath = async (project: Project) => {
+    try { if (isTauri) await backend.copyText(project.path); else await navigator.clipboard.writeText(project.path); flash('项目路径已复制') }
+    catch (error) { flash('复制失败', String(error)) }
+  }
+
+  const togglePause = async (next: boolean) => {
+    try { setPaused(isTauri ? await backend.setClipboardPaused(next) : next) }
+    catch (error) { flash('暂停设置失败', String(error)) }
+  }
+
+  const scan = async () => {
+    setLoading(true)
+    try { if (isTauri) setProjects(await backend.scanAll()); flash('项目列表已刷新') }
+    catch (error) { flash('扫描失败', String(error)) }
+    finally { setLoading(false) }
+  }
+
+  const refreshServices = () => {
+    setServiceSpinning(true)
+    setServiceRefresh((value) => value + 1)
+    window.setTimeout(() => setServiceSpinning(false), 900)
+  }
+
+  const quit = async (mode: 'stopped' | 'left') => {
+    try { if (isTauri) await backend.quit(mode); else setConfirmQuit(false) }
+    catch (error) { flash('退出失败', String(error)) }
+  }
+
+  const running = projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return projects
+    return projects.filter((project) => `${project.name} ${project.path}`.toLowerCase().includes(keyword))
+  }, [projects, query])
+  const filteredClipboard = clipboard.filter((item) => `${item.content} ${item.path ?? ''} ${item.source}`.toLowerCase().includes(query.toLowerCase()))
+
+  const searchPlaceholder = tab === 'projects' ? '搜索项目、路径…' : tab === 'clipboard' ? '搜索剪切板内容…' : '搜索服务、端口…'
+
+  return (
+    <div className="panel-root workspace-panel">
+      <header className="panel-header">
+        <div className="panel-brand"><BrandMark small /><strong>Dockyard</strong></div>
+        <div className="panel-header-actions">
+          <IconButton label="打开主窗口" onClick={() => void openMain(tab)}><ExternalLink size={15} /></IconButton>
+          <IconButton label="打开设置" onClick={() => void openMain('settings')}><Settings size={15} /></IconButton>
+          <IconButton label="退出 Dockyard" onClick={() => setConfirmQuit(true)}><LogOut size={15} /></IconButton>
+        </div>
+      </header>
+      <nav className="panel-tabs workspace-tabs" aria-label="工作区">
+        <button className={cn(tab === 'projects' && 'active')} onClick={() => { setTab('projects'); setQuery('') }}><FolderKanban size={13} />项目<span>{projects.length}</span></button>
+        <button className={cn(tab === 'services' && 'active')} onClick={() => { setTab('services'); setQuery('') }}><Network size={13} />服务</button>
+        <button className={cn(tab === 'clipboard' && 'active')} onClick={() => { setTab('clipboard'); setQuery('') }}><Clipboard size={13} />剪切板<span>{clipboard.length}</span></button>
+        <button title="在主窗口打开备忘录" onClick={() => void openMain('memos')}><NotebookPen size={13} />备忘录</button>
+      </nav>
+      {confirmQuit ? (
+        <div className="panel-quit-confirm">
+          <strong>退出 Dockyard？</strong>
+          <p>{running.length ? `还有 ${running.length} 个托管服务。` : '剪切板采集也将停止。'}</p>
+          <Button size="sm" onClick={() => void quit('stopped')}>停止服务并退出</Button>
+          {running.length > 0 && <Button size="sm" onClick={() => void quit('left')}>保留服务并退出</Button>}
+          <Button size="sm" onClick={() => setConfirmQuit(false)}>取消</Button>
+        </div>
+      ) : (
+        <>
+          <div className="panel-search-row">
+            <div className="search-field">
+              <Search size={13} />
+              <input
+                aria-label={tab === 'projects' ? '搜索项目' : tab === 'services' ? '搜索服务' : '搜索剪切板'}
+                placeholder={searchPlaceholder}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+            {(tab === 'projects' || tab === 'services') && (
+              <IconButton
+                label={tab === 'projects' ? '重新扫描项目' : '刷新服务列表'}
+                onClick={() => tab === 'projects' ? void scan() : refreshServices()}
+              >
+                <RefreshCw size={14} className={(tab === 'projects' ? loading : serviceSpinning) ? 'spin' : ''} />
+              </IconButton>
+            )}
+          </div>
+          {tab === 'projects' && (
+            <PanelProjects
+              projects={filtered}
+              onRun={(project, quick) => void run(project, quick)}
+              onStop={(project) => void stop(project)}
+              onRestart={(project) => void restart(project)}
+              onOpenProject={(project, target) => void openProject(project, target)}
+              onCopyPath={(project) => void copyPath(project)}
+              onOpenMain={(view) => void openMain(view)}
+              onFlash={flash}
+            />
+          )}
+          {tab === 'services' && <PanelServices query={query} refreshSignal={serviceRefresh} onFlash={flash} />}
+          {tab === 'clipboard' && (
+            <div className="panel-clipboard-workspace">
+              <ClipboardPage
+                items={filteredClipboard}
+                setItems={setClipboard}
+                paused={paused}
+                setPaused={(next) => void togglePause(next)}
+                notify={flash}
+                backend={isTauri ? backend : undefined}
+              />
+            </div>
+          )}
+        </>
+      )}
+      <footer className="panel-footer">
+        <span>{paused ? '剪切板已暂停' : '数据仅保存在此 Mac'}</span>
+        <span>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色外观' : '深色外观'}</span>
+      </footer>
+      {feedback && <div className="panel-feedback" role="status">{feedback}</div>}
+    </div>
+  )
+}

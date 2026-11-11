@@ -1,0 +1,13 @@
+/* 样式分层：令牌 → 基础 → 布局 → 通用组件 → 各页面 → 菜单栏面板 → 动效。
+   导入顺序即层叠顺序；motion.css 负责全局过渡，必须放在最后。 */
+@import "./tokens.css";
+@import "./base.css";
+@import "./layout.css";
+@import "./components.css";
+@import "./pages/projects.css";
+@import "./pages/clipboard.css";
+@import "./pages/memos.css";
+@import "./pages/settings.css";
+@import "./pages/services.css";
+@import "./panel.css";
+@import "./motion.css";

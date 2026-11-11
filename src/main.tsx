@@ -2,12 +2,12 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { TooltipProvider } from '@radix-ui/react-tooltip'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { isTauri } from './backend'
-import { installSelectionRules } from './desktopInteractions'
-import { applyStartupTheme } from './theme'
-import App from './App'
-import QuickPanel from './QuickPanel'
-import './styles.css'
+import App from './app/App'
+import QuickPanelApp from './features/panel/QuickPanelApp'
+import { isTauri } from './lib/backend'
+import { installSelectionRules } from './lib/desktopInteractions'
+import { applyStartupTheme } from './lib/theme'
+import './styles/index.css'
 
 applyStartupTheme()
 installSelectionRules()
@@ -29,7 +29,7 @@ function ShowMainWindow() {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <TooltipProvider delayDuration={500}>
-      {isQuickPanel ? <QuickPanel /> : <App />}
+      {isQuickPanel ? <QuickPanelApp /> : <App />}
       {isTauri && !isQuickPanel && <ShowMainWindow />}
     </TooltipProvider>
   </React.StrictMode>,

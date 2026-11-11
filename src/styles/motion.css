@@ -1,0 +1,7 @@
+/* 切换主题时做一次短暂的颜色过渡，避免生硬跳变。
+   .project-row / .clipboard-item 已有自己的过渡规则，不在此覆盖。 */
+.app-shell, .desktop-window, .sidebar, .titlebar, .main-content, .view,
+.memo-list-panel, .memo-editor-panel, .settings-card, .workspace-panel,
+.panel-header, .panel-footer, .dropdown-content, .dialog-content, .toast { 
+  transition: background-color .22s ease, border-color .22s ease, color .22s ease;
+ }

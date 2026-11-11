@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Position, WebviewUrl};
+use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Position, WebviewUrl};
 
 struct AppState {
     db: Mutex<Connection>,
@@ -492,27 +492,133 @@ fn memo_file_name(title: &str) -> String {
     if short.is_empty() { "未命名备忘录.md".to_string() } else { format!("{short}.md") }
 }
 
-// 悬浮面板位置：窗口水平居中对齐状态栏图标，顶部贴图标下沿。
-// tray-icon 在 macOS 上返回的 rect 已是物理像素、左上原点坐标，直接可用。
-// 不再查询显示器或用显示器原点做 clamp：多显示器下显示器原点往往不为 0，
-// 一旦选错屏幕，clamp 会把窗口整体推到另一块屏（用户看到「跑到别处」）。
-// 越界部分交给 macOS 自动约束回屏幕可见区域。
-fn panel_origin(icon_x: f64, icon_y: f64, icon_width: f64, icon_height: f64, scale: f64) -> (i32, i32) {
-    let width = 340.0 * scale;
-    let x = icon_x + icon_width / 2.0 - width / 2.0;
-    let y = icon_y + icon_height + 4.0 * scale;
-    (x.round() as i32, y.round() as i32)
+// 悬浮面板的尺寸（逻辑点）。与前端 styles/panel.css 中的窗口尺寸保持一致。
+const PANEL_WIDTH: f64 = 340.0;
+const PANEL_HEIGHT: f64 = 540.0;
+/// 面板顶部与菜单栏图标下沿之间的间距（逻辑点）。
+const PANEL_GAP: f64 = 4.0;
+
+/// 图标所在显示器的逻辑坐标范围（左上原点，全局逻辑点）。
+///
+/// tao 的窗口坐标约定：原点是主屏左上角、y 向下增长。
+/// tray-icon 在 macOS 上返回的图标矩形同样是「物理像素 + 左上原点」，
+/// 除以主屏缩放系数即可换算到同一套逻辑坐标。
+struct DisplayBounds {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
 }
 
-fn position_quick_window(app: &AppHandle, rect: tauri::Rect) {
-    let Some(window) = app.get_webview_window("quick") else { return };
-    let scale = app.primary_monitor().ok().flatten()
+/// 悬浮面板位置：水平居中于状态栏图标，顶部贴图标下沿。
+///
+/// 全部使用逻辑点计算，与显示器的物理缩放解耦。
+fn panel_origin(icon_x: f64, icon_y: f64, icon_width: f64, icon_height: f64) -> (f64, f64) {
+    let x = icon_x + icon_width / 2.0 - PANEL_WIDTH / 2.0;
+    let y = icon_y + icon_height + PANEL_GAP;
+    (x, y)
+}
+
+/// 把面板夹进图标所在显示器的范围内。
+///
+/// 不做这一步的话，图标贴近屏幕右缘时小窗会有一半悬在屏幕外；
+/// macOS 随后可能把它挪到另一块屏，面板落到「别处」且下次落点继续偏移。
+fn clamp_to_display(x: f64, y: f64, bounds: &DisplayBounds) -> (f64, f64) {
+    // 水平：优先居中于图标；靠边时贴住屏幕边缘，绝不越出左右边界。
+    let max_x = (bounds.right - PANEL_WIDTH).max(bounds.left);
+    let x = x.clamp(bounds.left, max_x);
+    // 垂直：贴图标下沿；屏幕不够高时保证底部不出界。
+    let max_y = (bounds.bottom - PANEL_HEIGHT).max(bounds.top);
+    let y = y.clamp(bounds.top, max_y);
+    (x, y)
+}
+
+/// 找出横坐标落在给定位置上的显示器，返回其逻辑坐标范围。
+fn display_bounds(app: &AppHandle, icon_x: f64) -> Option<DisplayBounds> {
+    let monitors = app.available_monitors().ok()?;
+    for monitor in monitors {
+        let scale = monitor.scale_factor();
+        let position = monitor.position().to_logical::<f64>(scale);
+        let size = monitor.size().to_logical::<f64>(scale);
+        let bounds = DisplayBounds {
+            left: position.x,
+            top: position.y,
+            right: position.x + size.width,
+            bottom: position.y + size.height,
+        };
+        if icon_x >= bounds.left && icon_x < bounds.right {
+            return Some(bounds);
+        }
+    }
+    None
+}
+
+/// 主屏（菜单栏所在屏）的逻辑坐标范围。
+fn primary_display_bounds(app: &AppHandle) -> Option<DisplayBounds> {
+    let monitor = app.primary_monitor().ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let position = monitor.position().to_logical::<f64>(scale);
+    let size = monitor.size().to_logical::<f64>(scale);
+    Some(DisplayBounds {
+        left: position.x,
+        top: position.y,
+        right: position.x + size.width,
+        bottom: position.y + size.height,
+    })
+}
+
+/// 菜单栏所在主屏的缩放系数。
+///
+/// tray-icon 用 `CGMainDisplayID()` 的像素高度翻转坐标轴，
+/// 换算回逻辑点时必须用同一个基准，否则纵向落点会整体偏移。
+fn menu_bar_scale(app: &AppHandle) -> f64 {
+    app.primary_monitor()
+        .ok()
+        .flatten()
         .map(|monitor| monitor.scale_factor())
-        .unwrap_or(1.0);
-    let icon = rect.position.to_physical::<f64>(scale);
-    let size = rect.size.to_physical::<f64>(scale);
-    let (x, y) = panel_origin(icon.x, icon.y, size.width, size.height, scale);
-    let _ = window.set_position(Position::Physical(PhysicalPosition { x, y }));
+        .unwrap_or(1.0)
+}
+
+/// 把悬浮面板移到状态栏图标正下方。
+///
+/// 关键点：下发的是**逻辑坐标**。tao 对 `Position::Logical` 不做任何缩放，
+/// 面板此刻挂在哪块屏、用什么缩放系数都不会影响落点。
+/// 之前下发物理坐标时，tao 会用面板当前所在屏的缩放系数反算，
+/// 面板一旦被系统挪到缩放系数不同的屏幕，下一次落点就会继续放大偏差。
+fn position_quick_window(app: &AppHandle, fallback: Option<tauri::Rect>) {
+    let Some(window) = app.get_webview_window("quick") else { return };
+    // 实时查询图标矩形：点击事件里的 rect 可能已经过时，查询更可靠。
+    let rect = app
+        .tray_by_id("dockyard-tray")
+        .and_then(|tray| tray.rect().ok().flatten())
+        .or(fallback);
+
+    let scale = menu_bar_scale(app);
+    let (x, y) = match rect {
+        Some(rect) => {
+            let icon = rect.position.to_logical::<f64>(scale);
+            let size = rect.size.to_logical::<f64>(scale);
+            let (x, y) = panel_origin(icon.x, icon.y, size.width, size.height);
+            match display_bounds(app, icon.x) {
+                Some(bounds) => clamp_to_display(x, y, &bounds),
+                None => (x, y),
+            }
+        }
+        // 读不到图标矩形时不能就此罢手：那会让面板停在系统给的默认位置（屏幕正中）。
+        // 退而求其次，贴到主屏菜单栏右端，至少仍在状态栏附近。
+        None => match primary_display_bounds(app) {
+            Some(bounds) => {
+                let x = (bounds.right - PANEL_WIDTH).max(bounds.left);
+                (x, bounds.top + PANEL_GAP)
+            }
+            None => (0.0, 0.0),
+        },
+    };
+
+    let _ = window.set_position(Position::Logical(LogicalPosition {
+        x: x.round(),
+        y: y.round(),
+    }));
 }
 
 /// 菜单栏图标：未展开时用中空描边版，展开悬浮面板时用实体版。
@@ -534,7 +640,7 @@ fn set_tray_state(app: &AppHandle, active: bool) {
     }
 }
 
-fn toggle_quick_window(app: &AppHandle, rect: tauri::Rect) {
+fn toggle_quick_window(app: &AppHandle, rect: Option<tauri::Rect>) {
     let Some(window) = app.get_webview_window("quick") else { return };
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
@@ -666,16 +772,18 @@ pub fn run() {
                             let mut last = last_toggle.lock().unwrap();
                             if last.elapsed() > std::time::Duration::from_millis(350) {
                                 *last = Instant::now();
-                                toggle_quick_window(app.app_handle(), rect);
+                                toggle_quick_window(app.app_handle(), Some(rect));
                             }
                         }
                     }
                 })
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "panel" => {
-                        if let Some(rect) = app.tray_by_id("dockyard-tray").and_then(|tray| tray.rect().ok().flatten()) {
-                            toggle_quick_window(app, rect);
-                        }
+                        // 图标矩形取不到时也要能打开：定位逻辑会再次实时查询。
+                        let rect = app
+                            .tray_by_id("dockyard-tray")
+                            .and_then(|tray| tray.rect().ok().flatten());
+                        toggle_quick_window(app, rect);
                     },
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -807,12 +915,56 @@ mod tests {
 
     #[test]
     fn quick_panel_anchors_to_tray_icon() {
-        // 图标居中：窗口水平居中于图标，顶部贴图标下沿（2x Retina）。
-        assert_eq!(panel_origin(1160.0, 0.0, 68.0, 48.0, 2.0), (854, 56));
-        // 图标靠左：窗口左边缘允许越界，由 macOS 约束回可见区域。
-        assert_eq!(panel_origin(60.0, 0.0, 68.0, 48.0, 2.0), (-246, 56));
-        // 1x 屏同样按物理像素计算，不依赖显示器原点。
-        assert_eq!(panel_origin(300.0, 0.0, 34.0, 24.0, 1.0), (147, 28));
+        // 图标居中：窗口水平居中于图标，顶部贴图标下沿（逻辑点，与缩放无关）。
+        assert_eq!(panel_origin(1160.0, 0.0, 24.0, 24.0), (1002.0, 28.0));
+        // 图标靠左：仍然居中于图标，交给 clamp 决定是否贴边。
+        assert_eq!(panel_origin(60.0, 0.0, 24.0, 24.0), (-98.0, 28.0));
+        // 1x 屏结果相同：逻辑坐标不随物理缩放变化。
+        assert_eq!(panel_origin(300.0, 0.0, 17.0, 17.0), (138.5, 21.0));
+    }
+
+    #[test]
+    fn quick_panel_stays_inside_the_icon_display() {
+        let main = DisplayBounds { left: 0.0, top: 0.0, right: 1440.0, bottom: 900.0 };
+
+        // 图标贴近右缘：居中后会越界，夹回屏幕内并贴住右边缘。
+        let (x, y) = panel_origin(1392.0, 0.0, 24.0, 24.0);
+        let (x, y) = clamp_to_display(x, y, &main);
+        assert_eq!((x, y), (1100.0, 28.0));
+        assert!(x + PANEL_WIDTH <= main.right, "面板不能超出屏幕右边界");
+
+        // 图标贴近左缘：贴住左边缘。
+        let (x, y) = panel_origin(12.0, 0.0, 24.0, 24.0);
+        let (x, y) = clamp_to_display(x, y, &main);
+        assert_eq!((x, y), (0.0, 28.0));
+
+        // 屏幕在图标左侧（第二块显示器）：使用该屏自己的边界，而不是主屏的。
+        let left_screen = DisplayBounds { left: -1920.0, top: 0.0, right: 0.0, bottom: 1080.0 };
+        let (x, y) = panel_origin(-100.0, 0.0, 24.0, 24.0);
+        let (x, y) = clamp_to_display(x, y, &left_screen);
+        assert_eq!((x, y), (-340.0, 28.0));
+
+        // 屏幕不够高时，底部不出界。
+        let short = DisplayBounds { left: 0.0, top: 0.0, right: 1440.0, bottom: 600.0 };
+        let (x, y) = panel_origin(700.0, 100.0, 24.0, 24.0);
+        let (_, y) = clamp_to_display(x, y, &short);
+        assert_eq!(y, 60.0);
+        assert!(y + PANEL_HEIGHT <= short.bottom, "面板底部不能超出屏幕");
+
+        // 面板比屏幕还高时只能贴住顶部，保证顶部可见。
+        let tiny = DisplayBounds { left: 0.0, top: 0.0, right: 1440.0, bottom: 400.0 };
+        let (x, y) = panel_origin(700.0, 0.0, 24.0, 24.0);
+        let (_, y) = clamp_to_display(x, y, &tiny);
+        assert_eq!(y, 0.0);
+    }
+
+    #[test]
+    fn quick_panel_falls_back_to_the_menu_bar_corner() {
+        // 读不到图标矩形时的兜底落点：主屏菜单栏右端，而不是系统给的默认位置（屏幕正中）。
+        let main = DisplayBounds { left: 0.0, top: 0.0, right: 1440.0, bottom: 900.0 };
+        let x = (main.right - PANEL_WIDTH).max(main.left);
+        assert_eq!((x, main.top + PANEL_GAP), (1100.0, 4.0));
+        assert!(x + PANEL_WIDTH <= main.right, "兜底落点也不能超出屏幕");
     }
 
     #[test]

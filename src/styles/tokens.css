@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+:root { 
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --bg: #0e1210;
+  --window: #121714;
+  --sidebar: #101512;
+  --surface: #171d19;
+  --surface-raised: #1c231e;
+  --surface-hover: #202821;
+  --surface-soft: #141a16;
+  --border: #2f3a32;
+  --border-soft: #222a24;
+  /* 控件描边：与自身填充和相邻底色均达到 3:1，便于辨认输入框边界。 */
+  --border-control: #5b6a5d;
+  --scrollbar: #39443b;
+  --text: #edf2ec;
+  --text-secondary: #a4afa5;
+  --muted: #879188;
+  --accent: #3fd39c;
+  --accent-strong: #63e0b4;
+  --accent-ink: #06231a;
+  --accent-soft: rgba(63, 211, 156, .12);
+  --blue: #7bb6f7;
+  --red: #ef8c86;
+  --amber: #e8bc6c;
+  --shadow: 0 20px 60px rgba(0, 0, 0, .38);
+  /* 终端 ANSI 颜色：深色主题用亮色，浅色主题改用同色相的深色版本。 */
+  --ansi-black: #5f6f63;
+  --ansi-red: #ff8888;
+  --ansi-green: #3fd39c;
+  --ansi-yellow: #efcb7b;
+  --ansi-blue: #85bbff;
+  --ansi-magenta: #c7a1f3;
+  --ansi-cyan: #87dace;
+  --ansi-white: #e6eee8;
+  /* 项目首字母标识的六种色调：前景 / 底色 / 描边各自成变量，浅色主题整体翻转为深字浅底。 */
+  --tone-mint-fg: #4fd7a2; --tone-mint-bg: rgba(11, 143, 109, .16); --tone-mint-bd: rgba(63, 211, 156, .28);
+  --tone-blue-fg: #86bdf5; --tone-blue-bg: rgba(68, 131, 185, .13); --tone-blue-bd: rgba(102, 159, 211, .25);
+  --tone-amber-fg: #e7bd73; --tone-amber-bg: rgba(179, 126, 45, .13); --tone-amber-bd: rgba(195, 150, 76, .25);
+  --tone-violet-fg: #b6a3ed; --tone-violet-bg: rgba(125, 96, 184, .13); --tone-violet-bd: rgba(156, 132, 207, .25);
+  --tone-rose-fg: #e89ca5; --tone-rose-bg: rgba(181, 84, 103, .13); --tone-rose-bd: rgba(203, 116, 130, .25);
+  --tone-slate-fg: #a8b6b0; --tone-slate-bg: rgba(114, 137, 126, .13); --tone-slate-bd: rgba(140, 160, 150, .25);
+  /* 日志终端底色：深色主题保持终端质感，浅色主题翻转为浅底深字。 */
+  --log-bg: #0b100d;
+  --log-border: #263029;
+  --log-text: #a9b8ad;
+  --log-dim: #8b9c90;
+  --log-command: #e2e9df;
+  --log-accent: #3fd39c;
+ }
+:root[data-theme="light"] { 
+  --bg: #e8ebe4;
+  --window: #f5f7f2;
+  --sidebar: #eef1ea;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #e9ede4;
+  --surface-soft: #f0f3ec;
+  --border: #c9d1c4;
+  --border-soft: #dbe1d5;
+  --border-control: #7f8a7c;
+  --scrollbar: #b4bdae;
+  --text: #1d251e;
+  --text-secondary: #4d5a4f;
+  --muted: #5f6b5e;
+  --accent: #087258;
+  --accent-strong: #09684f;
+  --accent-ink: #f2fff9;
+  --accent-soft: rgba(8, 114, 88, .12);
+  --blue: #2f6da8;
+  --red: #b23a35;
+  --amber: #8a5a12;
+  --shadow: 0 18px 48px rgba(35, 45, 36, .14);
+  --ansi-black: #3b453c;
+  --ansi-red: #a8322c;
+  --ansi-green: #0a6d55;
+  --ansi-yellow: #7d5110;
+  --ansi-blue: #24578c;
+  --ansi-magenta: #63499f;
+  --ansi-cyan: #0d6a63;
+  --ansi-white: #2f3a32;
+  --log-bg: #f4f6f0;
+  --log-border: #d3dacd;
+  --log-text: #3f4b41;
+  --log-dim: #55635a;
+  --log-command: #1d251e;
+  --log-accent: #087258;
+  --tone-mint-fg: #067a5e; --tone-mint-bg: rgba(8, 114, 88, .12); --tone-mint-bd: rgba(8, 114, 88, .3);
+  --tone-blue-fg: #2f6da8; --tone-blue-bg: rgba(47, 109, 168, .12); --tone-blue-bd: rgba(47, 109, 168, .3);
+  --tone-amber-fg: #8a5a12; --tone-amber-bg: rgba(138, 90, 18, .12); --tone-amber-bd: rgba(138, 90, 18, .3);
+  --tone-violet-fg: #6b54b8; --tone-violet-bg: rgba(107, 84, 184, .12); --tone-violet-bd: rgba(107, 84, 184, .3);
+  --tone-rose-fg: #a83a4a; --tone-rose-bg: rgba(168, 58, 74, .12); --tone-rose-bd: rgba(168, 58, 74, .3);
+  --tone-slate-fg: #4f6156; --tone-slate-bg: rgba(79, 97, 86, .12); --tone-slate-bd: rgba(79, 97, 86, .3);
+ }
+@media (prefers-color-scheme: light) { 
+  :root[data-theme="system"] {
+    --bg: #e8ebe4; --window: #f5f7f2; --sidebar: #eef1ea; --surface: #fff;
+    --surface-raised: #fff; --surface-hover: #e9ede4; --surface-soft: #f0f3ec;
+    --border: #c9d1c4; --border-soft: #dbe1d5; --border-control: #7f8a7c; --scrollbar: #b4bdae;
+    --text: #1d251e; --text-secondary: #4d5a4f; --muted: #5f6b5e;
+    --accent: #087258; --accent-strong: #09684f; --accent-ink: #f2fff9;
+    --accent-soft: rgba(8, 114, 88, .12); --blue: #2f6da8; --red: #b23a35; --amber: #8a5a12;
+    --shadow: 0 18px 48px rgba(35, 45, 36, .14);
+    --ansi-black: #3b453c; --ansi-red: #a8322c; --ansi-green: #0a6d55; --ansi-yellow: #7d5110;
+    --ansi-blue: #24578c; --ansi-magenta: #63499f; --ansi-cyan: #0d6a63; --ansi-white: #2f3a32;
+    --log-bg: #f4f6f0; --log-border: #d3dacd; --log-text: #3f4b41; --log-dim: #55635a;
+    --log-command: #1d251e; --log-accent: #087258;
+    --tone-mint-fg: #067a5e; --tone-mint-bg: rgba(8, 114, 88, .12); --tone-mint-bd: rgba(8, 114, 88, .3);
+    --tone-blue-fg: #2f6da8; --tone-blue-bg: rgba(47, 109, 168, .12); --tone-blue-bd: rgba(47, 109, 168, .3);
+    --tone-amber-fg: #8a5a12; --tone-amber-bg: rgba(138, 90, 18, .12); --tone-amber-bd: rgba(138, 90, 18, .3);
+    --tone-violet-fg: #6b54b8; --tone-violet-bg: rgba(107, 84, 184, .12); --tone-violet-bd: rgba(107, 84, 184, .3);
+    --tone-rose-fg: #a83a4a; --tone-rose-bg: rgba(168, 58, 74, .12); --tone-rose-bd: rgba(168, 58, 74, .3);
+    --tone-slate-fg: #4f6156; --tone-slate-bg: rgba(79, 97, 86, .12); --tone-slate-bd: rgba(79, 97, 86, .3);
+  }
+ }

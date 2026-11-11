@@ -7,6 +7,45 @@ Dockyard 是一个 macOS 本地开发者工作台（暂名）。本仓库当前�
 - `src-tauri/`：Rust 后端，包含 SQLite 持久化、目录扫描、托管进程、端口检测、菜单栏托盘。
 - `fixtures/workspace/`：用于验证扫描与运行的示例项目。
 
+## 前端目录结构
+
+按「页面 / 组件 / Hook / 工具」分层，跨页面共用的东西一律下沉，不放在某个页面里。
+
+```
+src/
+├── app/                    应用外壳
+│   ├── App.tsx             主窗口：侧栏 + 工作区 + 菜单栏快捷面板 + 退出流程
+│   └── Workspace.tsx       按当前视图渲染对应页面
+├── features/               按业务域划分，每个域内再分 components / hooks
+│   ├── projects/           项目管理：ProjectsPage + 卡片/详情/工具栏/对话框
+│   ├── services/           本地服务：ServicesPage + 卡片/详情 + 服务扫描 Hook
+│   ├── clipboard/          剪切板：ClipboardPage + 条目卡片 + 图片预览
+│   ├── memos/              备忘录：MemosPage + 列表/编辑器 + 编辑状态 Hook
+│   ├── panel/              菜单栏悬浮面板：QuickPanelApp + 项目/服务面板
+│   └── settings/           设置页：分组区块与通用设置行
+├── components/
+│   ├── ui/                 无业务语义的基础组件（Button / Modal / ToastStack …）
+│   ├── layout/             窗口级布局（Sidebar / TitleBar / BrandMark）
+│   └── feedback/           反馈类组件（LogText）
+├── hooks/                  跨页面通用 Hook（主题、通知）
+├── lib/                    与框架无关的工具与后端桥接
+│   ├── backend/            Tauri IPC：client / events / 类型 / 剪切板转换
+│   ├── cn.ts               className 合并
+│   ├── paths.ts            路径处理
+│   ├── theme.ts            主题读写
+│   └── desktopInteractions.ts  原生窗口交互
+├── types/                  领域类型定义
+├── data/seed.ts            浏览器原型的模拟数据
+└── styles/                 CSS 分层：tokens → base → layout → components → pages → panel → motion
+```
+
+约定：
+
+- 页面组件（`XxxPage.tsx`）只做编排，具体 UI 拆到同域的 `components/`，状态与副作用拆到同域的 `hooks/`。
+- `components/ui/` 只放无业务语义的基础组件；带业务含义的一律放进对应 `features/<域>/components/`。
+- 样式按层拆成多个文件，`src/styles/index.css` 的导入顺序即层叠顺序，调整时需一并复核覆盖关系。
+
+
 ## 当前已实现的真实能力
 
 - **数据目录与持久化**：`~/Library/Application Support/com.dockyard.dev/dockyard.db`。

@@ -1,0 +1,80 @@
+import type { Dispatch, SetStateAction } from 'react'
+import ClipboardPage from '../features/clipboard/ClipboardPage'
+import MemosPage from '../features/memos/MemosPage'
+import ProjectsPage from '../features/projects/ProjectsPage'
+import ServicesPage from '../features/services/ServicesPage'
+import SettingsPage from '../features/settings/SettingsPage'
+import type { AppBackend, ProjectLog } from '../lib/backend'
+import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../types'
+
+export interface WorkspaceProps {
+  view: ViewId
+  projects: Project[]
+  setProjects: Dispatch<SetStateAction<Project[]>>
+  clipboardItems: ClipboardItem[]
+  setClipboardItems: Dispatch<SetStateAction<ClipboardItem[]>>
+  memos: Memo[]
+  setMemos: Dispatch<SetStateAction<Memo[]>>
+  clipboardPaused: boolean
+  setClipboardPaused: (paused: boolean) => void
+  notify: Notify
+  backend?: AppBackend
+  scanRoots: string[]
+  nativeLogs: Record<string, ProjectLog[]>
+  loadLogs?: (id: string) => void
+  clearNativeLogs?: (id: string) => void
+  refreshBootstrap?: () => Promise<void>
+  ignoredProjects: import('../lib/backend').IgnoredProject[]
+  onRestoreProject: (id: string) => void
+  dataDir: string
+}
+
+/** 按当前视图渲染对应页面。 */
+export function Workspace(props: WorkspaceProps) {
+  const { view, projects, setProjects, clipboardItems, setClipboardItems, memos, setMemos,
+    clipboardPaused, setClipboardPaused, notify, backend, scanRoots, nativeLogs, loadLogs,
+    clearNativeLogs, refreshBootstrap, ignoredProjects, onRestoreProject, dataDir } = props
+
+  if (view === 'projects') {
+    return (
+      <ProjectsPage
+        key={backend ? 'native' : 'demo'}
+        projects={projects}
+        setProjects={setProjects}
+        notify={notify}
+        backend={backend}
+        scanRoots={scanRoots}
+        nativeLogs={nativeLogs}
+        loadLogs={loadLogs}
+        clearNativeLogs={clearNativeLogs}
+        refreshBootstrap={refreshBootstrap}
+      />
+    )
+  }
+  if (view === 'services') return <ServicesPage notify={notify} />
+  if (view === 'clipboard') {
+    return (
+      <ClipboardPage
+        items={clipboardItems}
+        setItems={setClipboardItems}
+        paused={clipboardPaused}
+        setPaused={setClipboardPaused}
+        notify={notify}
+        backend={backend}
+      />
+    )
+  }
+  if (view === 'memos') {
+    return <MemosPage memos={memos} setMemos={setMemos} notify={notify} backend={backend} />
+  }
+  return (
+    <SettingsPage
+      notify={notify}
+      backend={backend}
+      ignoredProjects={ignoredProjects}
+      onRestoreProject={onRestoreProject}
+      dataDir={dataDir}
+      scanRoots={scanRoots}
+    />
+  )
+}

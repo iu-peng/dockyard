@@ -15,7 +15,7 @@ import ReactDOMClient from '/node_modules/.vite/deps/react-dom_client.js';
 import ReactDOM from '/node_modules/.vite/deps/react-dom.js';
 const { createRoot } = ReactDOMClient;
 const { flushSync } = ReactDOM;
-import { useServiceMonitor } from '/src/useServiceMonitor.ts';
+import { useServiceMonitor } from '/src/features/services/hooks/useServiceMonitor.ts';
 const root = createRoot(document.getElementById('root'));
 function Harness() { const monitor = useServiceMonitor(); window.monitor = monitor; return React.createElement('output', null, monitor.error ? 'unknown' : monitor.lastUpdated ? 'known' : 'pending'); }
 window.mount = () => flushSync(() => root.render(React.createElement(Harness)));

@@ -1,0 +1,261 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ExternalLink, Play } from 'lucide-react'
+import { BrandMark } from '../components/layout/BrandMark'
+import { Button, Modal, ToastStack } from '../components/ui'
+import { initialClipboard, initialMemos, initialProjects } from '../data/seed'
+import { useToasts } from '../hooks/useToasts'
+import {
+  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardSkipped,
+  onClipboardUpdated, onNavigate, onProcessLog, onProcessState, onQuitRequested,
+} from '../lib/backend'
+import type { IgnoredProject, ProjectLog } from '../lib/backend'
+import type { ViewId } from '../types'
+import Sidebar from '../components/layout/Sidebar'
+import { TitleBar } from '../components/layout/TitleBar'
+import { QuickPanelOverlay } from '../components/layout/QuickPanelOverlay'
+import useWorkspaceTheme from '../hooks/useWorkspaceTheme'
+import { Workspace } from './Workspace'
+
+/** 主窗口：侧栏 + 工作区 + 菜单栏快捷面板。 */
+export default function App() {
+  const [view, setView] = useState<ViewId>('projects')
+  const [projects, setProjects] = useState(initialProjects)
+  const [clipboardItems, setClipboardItems] = useState(initialClipboard)
+  const [memos, setMemos] = useState(initialMemos)
+  const [clipboardPaused, setClipboardPaused] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [quitOpen, setQuitOpen] = useState(false)
+  const [quitMode, setQuitMode] = useState<'stopped' | 'left' | null>(null)
+  const [scanRoots, setScanRoots] = useState<string[]>([])
+  const [ignoredProjects, setIgnoredProjects] = useState<IgnoredProject[]>([])
+  const [dataDir, setDataDir] = useState('')
+  const [nativeLogs, setNativeLogs] = useState<Record<string, ProjectLog[]>>({})
+  const running = projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+
+  const { toasts, notify } = useToasts()
+  const [theme, setTheme] = useWorkspaceTheme((error) => notify('外观设置保存失败', error))
+
+  const refreshBootstrap = useCallback(async () => {
+    const [data, items, paused, ignored] = await Promise.all([
+      bootstrapNative(), backend.getClipboardItems(), backend.getClipboardPaused(),
+      backend.getIgnoredProjects(),
+    ])
+    setProjects(data.projects)
+    setScanRoots(data.scanRoots)
+    setDataDir(data.dataDir)
+    setClipboardItems(items)
+    setClipboardPaused(paused)
+    setIgnoredProjects(ignored)
+  }, [])
+
+  const handleClipboardPause = useCallback((paused: boolean) => {
+    setClipboardPaused(paused)
+    if (isTauri) {
+      void backend.setClipboardPaused(paused).catch((error) => notify('暂停设置失败', String(error)))
+    }
+  }, [notify])
+
+  const restoreIgnored = useCallback(async (id: string) => {
+    try {
+      setProjects(await backend.restoreProject(id))
+      setIgnoredProjects(await backend.getIgnoredProjects())
+      notify('项目已恢复', '可以重新扫描，或立即在列表中看到它')
+    } catch (error) { notify('恢复失败', String(error)) }
+  }, [notify])
+
+  useEffect(() => {
+    if (!isTauri) return
+    let mounted = true
+    void refreshBootstrap().then(async () => {
+      // 应用启动时触发的后台扫描此时可能刚完成，再取一次结果。
+      const data = await bootstrapNative()
+      if (mounted) {
+        setProjects(data.projects)
+        setScanRoots(data.scanRoots)
+        setDataDir(data.dataDir)
+      }
+    }).catch(() => undefined)
+    const unlisteners = [
+      onProcessLog((event) => {
+        if (!mounted) return
+        setNativeLogs((current) => ({
+          ...current,
+          [event.projectId]: [...(current[event.projectId] ?? []), { time: event.time, text: event.text, tone: event.tone }],
+        }))
+      }),
+      onProcessState((event) => {
+        if (!mounted) return
+        setProjects((items) => items.map((item) => item.id === event.projectId
+          ? { ...item, status: event.status, port: event.port }
+          : item))
+      }),
+      onClipboardUpdated((items) => { if (mounted) setClipboardItems(items) }),
+      onClipboardPauseChanged((paused) => { if (mounted) setClipboardPaused(paused) }),
+      onClipboardSkipped((message) => notify('剪切板', message)),
+      onNavigate((next) => setView((['projects', 'services', 'clipboard', 'memos', 'settings'].includes(next) ? next : 'projects') as ViewId)),
+      // 菜单栏“退出”在有托管服务时打开确认弹窗。
+      onQuitRequested(() => setQuitOpen(true)),
+    ]
+    return () => {
+      mounted = false
+      unlisteners.forEach((item) => void item.then((unlisten) => unlisten()))
+    }
+  }, [refreshBootstrap, notify])
+
+  const loadLogs = useCallback((id: string) => {
+    if (!isTauri) return
+    void backend.getLogs(id).then((items) => {
+      setNativeLogs((current) => ({ ...current, [id]: items }))
+    }).catch(() => undefined)
+  }, [])
+
+  const clearNativeLogs = useCallback((id: string) => {
+    setNativeLogs((current) => ({ ...current, [id]: [] }))
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setView('projects')
+        window.setTimeout(() => document.querySelector<HTMLInputElement>('.project-toolbar input')?.focus(), 50)
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+        event.preventDefault()
+        setView('settings')
+      }
+      if (event.key === 'Escape') setQuickOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const changeView = (next: ViewId) => {
+    setView(next)
+    setQuickOpen(false)
+    // 进入设置时刷新忽略列表与扫描根目录，确保移除项目后立刻可见。
+    if (next === 'settings' && isTauri) {
+      void Promise.all([backend.getIgnoredProjects(), bootstrapNative()])
+        .then(([ignored, bootstrap]) => {
+          setIgnoredProjects(ignored)
+          setScanRoots(bootstrap.scanRoots)
+          setDataDir(bootstrap.dataDir)
+        })
+        .catch(() => undefined)
+    }
+  }
+
+  const quit = async (mode: 'stopped' | 'left') => {
+    if (isTauri) {
+      try {
+        await backend.quit(mode)
+        // 应用已退出；若仍在运行说明被拦截，无需切换界面。
+        return
+      } catch (error) {
+        setQuitOpen(false)
+        notify('退出未完成', String(error))
+        return
+      }
+    }
+    if (mode === 'stopped') setProjects((current) => current.map((project) => project.status === 'running' ? { ...project, status: 'stopped', port: undefined } : project))
+    else setProjects((current) => current.map((project) => project.status === 'running' ? { ...project, status: 'unmanaged' } : project))
+    setQuitOpen(false)
+    setQuickOpen(false)
+    setQuitMode(mode)
+  }
+
+  if (quitMode) {
+    return (
+      <main className="quit-screen">
+        <BrandMark />
+        <span className="eyebrow">SESSION ENDED</span>
+        <h1>Dockyard 已退出</h1>
+        <p>{quitMode === 'stopped' ? '由应用托管的服务已停止。此退出画面仅用于原型演示。' : '服务已保留并标记为未托管。此退出画面仅用于原型演示。'}</p>
+        <Button variant="primary" onClick={() => setQuitMode(null)}><Play size={14} />重新打开原型</Button>
+      </main>
+    )
+  }
+
+  return (
+    <main className="app-shell">
+      <div className="desktop-window">
+        <TitleBar
+          quickOpen={quickOpen}
+          onToggleQuickPanel={() => setQuickOpen((open) => !open)}
+          onNotify={() => notify('没有新通知', '所有服务都在正常工作')}
+          onDragError={(message) => notify('窗口拖动失败', message)}
+        />
+        <div className="app-body">
+          <Sidebar
+            view={view}
+            onViewChange={changeView}
+            runningCount={running.length}
+            clipboardPaused={clipboardPaused}
+            onClipboardPause={handleClipboardPause}
+            theme={theme}
+            onThemeChange={setTheme}
+          />
+          <div className="main-content" key={view}>
+            <Workspace
+              view={view}
+              projects={projects}
+              setProjects={setProjects}
+              clipboardItems={clipboardItems}
+              setClipboardItems={setClipboardItems}
+              memos={memos}
+              setMemos={setMemos}
+              clipboardPaused={clipboardPaused}
+              setClipboardPaused={handleClipboardPause}
+              notify={notify}
+              backend={isTauri ? backend : undefined}
+              scanRoots={scanRoots}
+              nativeLogs={nativeLogs}
+              loadLogs={loadLogs}
+              clearNativeLogs={clearNativeLogs}
+              refreshBootstrap={refreshBootstrap}
+              ignoredProjects={ignoredProjects}
+              onRestoreProject={(id) => void restoreIgnored(id)}
+              dataDir={dataDir}
+            />
+          </div>
+        </div>
+        {quickOpen && (
+          <QuickPanelOverlay
+            projects={projects}
+            clipboardPaused={clipboardPaused}
+            onClose={() => setQuickOpen(false)}
+            onNavigate={changeView}
+            onSearch={() => { changeView('projects'); window.setTimeout(() => document.querySelector<HTMLInputElement>('.project-toolbar input')?.focus(), 50) }}
+            onToggleClipboardPause={handleClipboardPause}
+            onStopProject={(project) => {
+              if (isTauri) {
+                void backend.stop(project.id).then(() => notify(`${project.name} 正在停止`)).catch((error) => notify('停止失败', String(error)))
+              } else {
+                setProjects((items) => items.map((item) => item.id === project.id ? { ...item, status: 'stopped', port: undefined } : item))
+                notify(`${project.name} 已停止`)
+              }
+            }}
+            onOpenSettings={() => changeView('settings')}
+            onQuit={() => { setQuickOpen(false); setQuitOpen(true) }}
+          />
+        )}
+      </div>
+      <ToastStack toasts={toasts} />
+      <Modal
+        open={quitOpen}
+        onOpenChange={setQuitOpen}
+        title="退出 Dockyard？"
+        description={running.length ? `仍有 ${running.length} 个由应用托管的服务正在运行。` : '当前没有运行中的服务。'}
+      >
+        <div className="dialog-body quit-dialog-body">
+          <div className="quit-summary"><ExternalLink size={18} /><div><strong>{running.length ? '选择如何处理运行中的服务' : '可以安全退出'}</strong><p>关闭主窗口不会退出应用；只有这里会结束菜单栏驻留。</p></div></div>
+        </div>
+        <div className="dialog-actions quit-actions">
+          <Button onClick={() => setQuitOpen(false)}>取消</Button>
+          {running.length > 0 && <Button onClick={() => void quit('left')}>保留服务并退出</Button>}
+          <Button variant="danger" onClick={() => void quit('stopped')}>{running.length ? '停止服务并退出' : '退出原型'}</Button>
+        </div>
+      </Modal>
+    </main>
+  )
+}

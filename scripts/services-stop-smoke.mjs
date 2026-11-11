@@ -48,7 +48,7 @@ const all = [listener, python, redis, other, launcher]
 
 try {
   // Use the exact optimized URL imported by the real UI so Radix shares its context.
-  const uiModule = await (await page.request.get(new URL('/src/components/ui.tsx', baseURL).href)).text()
+  const uiModule = await (await page.request.get(new URL('/src/components/ui/IconButton.tsx', baseURL).href)).text()
   const tooltipURL = uiModule.match(/from ["']([^"']*react-tooltip[^"']*)["']/)?.[1]
   assert.ok(tooltipURL, 'Vite must expose the UI tooltip dependency URL')
   await page.route('**/__services_stop_test__', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="root"></div><script type="module">
@@ -60,9 +60,9 @@ window.__vite_plugin_react_preamble_installed__ = true;
 </script><script type="module">
 import React from '/node_modules/.vite/deps/react.js';
 import ReactDOMClient from '/node_modules/.vite/deps/react-dom_client.js';
-import ServicesView from '/src/components/ServicesView.tsx';
+import ServicesView from '/src/features/services/ServicesPage.tsx';
 import { TooltipProvider } from ${JSON.stringify(tooltipURL)};
-import '/src/styles.css';
+import '/src/styles/index.css';
 const root = ReactDOMClient.createRoot(document.getElementById('root'));
 root.render(React.createElement(TooltipProvider, null, React.createElement(ServicesView, { notify: (title, description) => window.testIPC.notifications.push({ title, description }) })));
 </script>` }))
