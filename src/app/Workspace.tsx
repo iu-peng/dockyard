@@ -26,6 +26,7 @@ export interface WorkspaceProps {
   refreshBootstrap?: () => Promise<void>
   ignoredProjects: import('../lib/backend').IgnoredProject[]
   onRestoreProject: (id: string) => void
+  onDeleteProject: (id: string) => Promise<void>
   dataDir: string
 }
 
@@ -33,7 +34,7 @@ export interface WorkspaceProps {
 export function Workspace(props: WorkspaceProps) {
   const { view, projects, setProjects, clipboardItems, setClipboardItems, memos, setMemos,
     clipboardPaused, setClipboardPaused, notify, backend, scanRoots, nativeLogs, loadLogs,
-    clearNativeLogs, refreshBootstrap, ignoredProjects, onRestoreProject, dataDir } = props
+    clearNativeLogs, refreshBootstrap, ignoredProjects, onRestoreProject, onDeleteProject, dataDir } = props
 
   if (view === 'projects') {
     return (
@@ -73,6 +74,7 @@ export function Workspace(props: WorkspaceProps) {
       backend={backend}
       ignoredProjects={ignoredProjects}
       onRestoreProject={onRestoreProject}
+      onDeleteProject={onDeleteProject}
       dataDir={dataDir}
       scanRoots={scanRoots}
     />

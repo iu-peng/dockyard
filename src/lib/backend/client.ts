@@ -43,6 +43,7 @@ export const backend: AppBackend = {
   openClipboardPreview: (id) => invoke<void>('open_clipboard_preview', { id }),
   openFile: (path) => invoke<void>('open_file', { path }),
   getIgnoredProjects: () => invoke<IgnoredProject[]>('get_ignored_projects'),
+  deleteIgnoredProject: (id) => invoke<IgnoredProject[]>('delete_ignored_project', { id }),
   restoreProject: (id) => invoke<Project[]>('restore_project', { id }),
   showMainWindow: (view) => invoke<void>('show_main_window', { view: view ?? null }),
   hideQuickWindow: () => invoke<void>('hide_quick_window'),

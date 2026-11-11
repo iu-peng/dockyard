@@ -10,6 +10,7 @@
     "test:ui": "node scripts/smoke.mjs",
     "test:memo-ui": "node scripts/memo-smoke.mjs",
     "test:panel-ui": "node scripts/panel-smoke.mjs",
+    "test:settings-ui": "node scripts/settings-smoke.mjs",
     "test:services-ui": "node scripts/services-monitor-smoke.mjs",
     "test:services-stop": "node scripts/services-stop-smoke.mjs"
   },

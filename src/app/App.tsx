@@ -55,6 +55,10 @@ export default function App() {
     }
   }, [notify])
 
+  const deleteIgnored = useCallback(async (id: string) => {
+    setIgnoredProjects(await backend.deleteIgnoredProject(id))
+  }, [])
+
   const restoreIgnored = useCallback(async (id: string) => {
     try {
       setProjects(await backend.restoreProject(id))
@@ -215,6 +219,7 @@ export default function App() {
               refreshBootstrap={refreshBootstrap}
               ignoredProjects={ignoredProjects}
               onRestoreProject={(id) => void restoreIgnored(id)}
+              onDeleteProject={deleteIgnored}
               dataDir={dataDir}
             />
           </div>

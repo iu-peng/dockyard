@@ -77,6 +77,7 @@ export interface AppBackend {
   openClipboardPreview: (id: string) => Promise<void>
   openFile: (path: string) => Promise<void>
   getIgnoredProjects: () => Promise<IgnoredProject[]>
+  deleteIgnoredProject: (id: string) => Promise<IgnoredProject[]>
   restoreProject: (id: string) => Promise<Project[]>
   showMainWindow: (view?: string) => Promise<void>
   hideQuickWindow: () => Promise<void>

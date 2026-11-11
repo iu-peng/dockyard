@@ -22,7 +22,7 @@ export function ScanDirectoryList({ roots, emptyDescription }: ScanDirectoryList
       {roots.map((root) => (
         <div className="scan-directory" key={root}>
           <span className="directory-icon"><Folder size={18} /></span>
-          <div><strong>{root.replace(/^\/Users\/[^/]+/, '~')}</strong><p>仅扫描第一层 · 忽略已移除路径</p></div>
+          <div><strong title={root}>{root.replace(/^\/Users\/[^/]+/, '~')}</strong><p>根目录与直接子目录 · 跳过已忽略项目</p></div>
           <span className="directory-status">已启用</span>
         </div>
       ))}

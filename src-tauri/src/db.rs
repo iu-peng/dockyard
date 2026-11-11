@@ -621,6 +621,23 @@ pub fn list_ignored_projects(conn: &Connection) -> Result<Vec<IgnoredProjectDto>
         .map_err(|error| db_error("解析已忽略项目失败", error))
 }
 
+pub fn delete_ignored_project(conn: &Connection, id: &str) -> Result<(), String> {
+    let transaction = conn.unchecked_transaction()
+        .map_err(|error| db_error("开始删除项目失败", error))?;
+    transaction.execute(
+        "DELETE FROM project_commands WHERE project_id IN (SELECT id FROM projects WHERE id = ?1 AND ignored = 1)",
+        [id],
+    ).map_err(|error| db_error("删除项目快捷命令失败", error))?;
+    let changed = transaction.execute(
+        "DELETE FROM projects WHERE id = ?1 AND ignored = 1",
+        [id],
+    ).map_err(|error| db_error("删除已忽略项目失败", error))?;
+    if changed == 0 {
+        return Err("未找到已忽略的项目，或它已经恢复。".to_string());
+    }
+    transaction.commit().map_err(|error| db_error("保存项目删除结果失败", error))
+}
+
 pub fn restore_ignored_project(conn: &Connection, id: &str) -> Result<(), String> {
     let changed = conn
         .execute(
@@ -1183,6 +1200,65 @@ mod tests {
         restore_ignored_project(&conn, &project.id).unwrap();
         assert_eq!(list_project_records(&conn).unwrap().len(), 1);
         assert!(list_ignored_projects(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn ignored_project_deletion_cleans_commands_and_allows_rediscovery() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("project");
+        fs::create_dir(&path).unwrap();
+        let manifest = r#"{"scripts":{"dev":"vite"}}"#;
+        fs::write(path.join("package.json"), manifest).unwrap();
+        let database = temp.path().join("test.db");
+        let conn = Connection::open(&database).unwrap();
+        init_schema(&conn).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        add_scan_root(&conn, &path).unwrap();
+        let project = add_manual_project(&conn, &path).unwrap();
+        save_quick_command(&conn, &project.id, None, "Build", "pnpm build").unwrap();
+        remove_project_mark_ignored(&conn, &project.id).unwrap();
+        delete_ignored_project(&conn, &project.id).unwrap();
+        assert!(list_ignored_projects(&conn).unwrap().is_empty());
+        let commands: i64 = conn.query_row("SELECT COUNT(*) FROM project_commands", [], |row| row.get(0)).unwrap();
+        assert_eq!(commands, 0);
+        assert_eq!(fs::read_to_string(path.join("package.json")).unwrap(), manifest);
+        drop(conn);
+        let conn = Connection::open(&database).unwrap();
+        assert!(list_ignored_projects(&conn).unwrap().is_empty());
+        crate::scanner::scan_all(&conn).unwrap();
+        let projects = list_project_records(&conn).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_ne!(projects[0].id, project.id);
+    }
+
+    #[test]
+    fn ignored_project_deletion_rejects_restored_and_missing_projects() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let project = add_manual_project(&conn, temp.path()).unwrap();
+        save_quick_command(&conn, &project.id, None, "Build", "pnpm build").unwrap();
+        remove_project_mark_ignored(&conn, &project.id).unwrap();
+        restore_ignored_project(&conn, &project.id).unwrap();
+        assert!(delete_ignored_project(&conn, &project.id).is_err());
+        assert!(delete_ignored_project(&conn, "missing").is_err());
+        assert_eq!(list_project_records(&conn).unwrap().len(), 1);
+        assert_eq!(list_quick_commands(&conn, &project.id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ignored_project_deletion_rolls_back_when_project_delete_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let project = add_manual_project(&conn, temp.path()).unwrap();
+        save_quick_command(&conn, &project.id, None, "Build", "pnpm build").unwrap();
+        remove_project_mark_ignored(&conn, &project.id).unwrap();
+        conn.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'test failure'); END;").unwrap();
+        assert!(delete_ignored_project(&conn, &project.id).is_err());
+        assert_eq!(list_ignored_projects(&conn).unwrap().len(), 1);
+        let commands: i64 = conn.query_row("SELECT COUNT(*) FROM project_commands", [], |row| row.get(0)).unwrap();
+        assert_eq!(commands, 1);
     }
 
     #[test]

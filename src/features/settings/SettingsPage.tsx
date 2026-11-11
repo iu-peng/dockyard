@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Archive, ChevronRight, Database, Folder, FolderCog, HardDrive, Plus, RotateCcw, Settings, SunMoon, TerminalSquare } from 'lucide-react'
-import { Button } from '../../components/ui'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Archive, Check, ChevronDown, ChevronRight, Database, Folder, FolderCog, HardDrive, LoaderCircle, Plus, RotateCcw, SunMoon, TerminalSquare, Trash2 } from 'lucide-react'
+import { Button, Modal } from '../../components/ui'
 import type { AppBackend, IgnoredProject } from '../../lib/backend'
 import type { Notify } from '../../types'
 import { ScanDirectoryList } from './components/ScanDirectoryList'
@@ -11,44 +12,76 @@ export interface SettingsPageProps {
   backend?: AppBackend
   ignoredProjects?: IgnoredProject[]
   onRestoreProject?: (id: string) => void
+  onDeleteProject?: (id: string) => Promise<void>
   dataDir?: string
   scanRoots?: string[]
 }
 
 /** 设置页：外观、项目扫描、忽略列表、数据与运行环境。 */
-export default function SettingsPage({ notify, backend, ignoredProjects = [], onRestoreProject, dataDir, scanRoots = [] }: SettingsPageProps) {
+export default function SettingsPage({ notify, backend, ignoredProjects = [], onRestoreProject, onDeleteProject, dataDir, scanRoots = [] }: SettingsPageProps) {
   const [launchAtLogin, setLaunchAtLogin] = useState(true)
   const [notifications, setNotifications] = useState(true)
   const [editor, setEditor] = useState('VS Code')
+  const [addingRoot, setAddingRoot] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<IgnoredProject | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const addScanRoot = async () => {
     if (!backend) return notify('添加扫描目录', '浏览器原型不会访问真实文件系统')
+    setAddingRoot(true)
     try {
       const updated = await backend.addScanRoot()
       if (updated) notify('扫描目录已添加', '已完成第一次扫描')
     } catch (error) { notify('添加目录失败', String(error)) }
+    finally { setAddingRoot(false) }
+  }
+
+  const deleteProject = async () => {
+    if (!deleteTarget || !onDeleteProject || deleting) return
+    setDeleting(true)
+    try {
+      await onDeleteProject(deleteTarget.id)
+      setDeleteTarget(null)
+      notify('项目记录已删除', '后续扫描可重新发现该目录')
+    } catch (error) {
+      notify('删除项目失败', String(error))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
     <section className="view settings-view">
       <header className="view-header">
-        <div><span className="eyebrow">APP PREFERENCES</span><h1>设置</h1><p>让 Dockyard 按你的工作方式运转。</p></div>
-        <span className="version-badge">macOS · 0.1.0</span>
+        <h1>设置</h1>
       </header>
       <div className="settings-scroll">
         <section className="settings-section">
           <div className="settings-section-title">
             <span><SunMoon size={18} /></span>
-            <div><h2>外观与通用</h2><p>菜单栏、主题和默认打开方式</p></div>
+            <div><h2>通用设置</h2><p>启动行为、通知和默认打开方式</p></div>
           </div>
           <div className="settings-card">
             <SettingRow title="登录时启动" description="在菜单栏保持可用，不自动打开主窗口。" checked={launchAtLogin} onCheckedChange={setLaunchAtLogin} />
-            <div className="setting-row">
-              <div><strong>默认项目编辑器</strong><p>单个项目仍可通过“打开”菜单覆盖。</p></div>
-              <select className="native-select" value={editor} onChange={(event) => setEditor(event.target.value)}>
-                <option>VS Code</option><option>Cursor</option><option>Finder</option>
-              </select>
-            </div>
+            <SettingRow title="默认项目编辑器" description="当前为本地预览选项；单个项目可通过“打开”菜单选择。" control={
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button className="settings-editor-trigger" aria-label={`默认项目编辑器，当前为 ${editor}`}>{editor}<ChevronDown size={13} /></Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="dropdown-content settings-editor-menu" align="end" sideOffset={5} collisionPadding={12}>
+                    <DropdownMenu.RadioGroup value={editor} onValueChange={setEditor} aria-label="默认项目编辑器">
+                      {['VS Code', 'Cursor', 'Finder'].map((option) => (
+                        <DropdownMenu.RadioItem key={option} value={option} className="settings-editor-option">
+                          <span className="settings-editor-indicator"><DropdownMenu.ItemIndicator><Check size={14} /></DropdownMenu.ItemIndicator></span>
+                          {option}
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            } />
             <SettingRow title="运行状态通知" description="启动失败或托管进程意外退出时通知。" checked={notifications} onCheckedChange={setNotifications} />
           </div>
         </section>
@@ -60,21 +93,26 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
           </div>
           <div className="settings-card">
             <ScanDirectoryList roots={scanRoots} emptyDescription="添加后会自动扫描一次；也可以手动添加任意项目" />
-            <button className="settings-add-row" onClick={() => void addScanRoot()}><Plus size={15} />添加扫描目录</button>
+            <button type="button" className="settings-add-row" disabled={addingRoot} onClick={() => void addScanRoot()}>
+              {addingRoot ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{addingRoot ? '正在添加…' : '添加扫描目录'}
+            </button>
           </div>
         </section>
 
         <section className="settings-section">
           <div className="settings-section-title">
             <span><RotateCcw size={18} /></span>
-            <div><h2>已忽略的项目</h2><p>移除后重新扫描不会再出现，可在这里恢复</p></div>
+            <div><h2>已忽略的项目</h2><p>恢复到项目列表，或删除应用记录后重新扫描发现</p></div>
           </div>
           <div className="settings-card">
             {ignoredProjects.length ? ignoredProjects.map((project) => (
-              <div className="scan-directory" key={project.id}>
+              <div className="scan-directory ignored-project" key={project.id}>
                 <span className="directory-icon"><Folder size={18} /></span>
-                <div><strong>{project.name}</strong><p>{project.path.replace(/^\/Users\/[^/]+/, '~')}</p></div>
-                <Button size="sm" onClick={() => onRestoreProject?.(project.id)}><RotateCcw size={13} />恢复</Button>
+                <div className="directory-details"><strong title={project.name}>{project.name}</strong><p title={project.path}>{project.path.replace(/^\/Users\/[^/]+/, '~')}</p></div>
+                <div className="ignored-project-actions">
+                  <Button size="sm" disabled={!onRestoreProject || deleting} aria-label={`恢复 ${project.name}`} onClick={() => onRestoreProject?.(project.id)}><RotateCcw size={13} />恢复</Button>
+                  <Button size="sm" variant="danger-soft" disabled={!onDeleteProject || deleting} aria-label={`删除 ${project.name} 的应用记录`} onClick={() => setDeleteTarget(project)}><Trash2 size={13} />删除</Button>
+                </div>
               </div>
             )) : (
               <div className="scan-directory empty-roots">
@@ -93,7 +131,7 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
           <div className="settings-card data-card">
             <div className="data-location">
               <span className="directory-icon"><HardDrive size={18} /></span>
-              <div><strong>应用数据目录</strong><code>{dataDir || '~/Library/Application Support/com.dockyard.dev'}</code></div>
+              <div><strong>应用数据目录</strong><code title={dataDir || '~/Library/Application Support/com.dockyard.dev'}>{dataDir || '~/Library/Application Support/com.dockyard.dev'}</code></div>
               <Button size="sm" onClick={() => backend ? void backend.openDataDir().catch((error) => notify('打开失败', String(error))) : notify('打开数据目录', '原型不会访问真实文件系统')}>在 Finder 中显示</Button>
             </div>
             <div className="backup-row">
@@ -115,8 +153,24 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
             <Button size="sm" onClick={() => notify('环境检测完成', 'zsh 与系统剪切板均可用')}><ChevronRight size={13} />查看说明</Button>
           </div>
         </section>
-        <footer className="settings-footer"><Settings size={13} />Dockyard 工作名仅用于开发阶段；所有数据仅保存在此 Mac。</footer>
       </div>
+      <Modal
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}
+        title="删除项目记录？"
+        description="删除此项目的应用记录与启动配置，后续扫描可重新发现该目录。源文件会保留。"
+      >
+        <div className="dialog-body settings-delete-target">
+          <Folder size={20} />
+          <div><strong>{deleteTarget?.name}</strong><p>{deleteTarget?.path}</p></div>
+        </div>
+        <div className="dialog-actions" aria-busy={deleting}>
+          <Button disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</Button>
+          <Button variant="danger" disabled={deleting || !onDeleteProject} onClick={() => void deleteProject()}>
+            {deleting ? <LoaderCircle size={14} className="spin" /> : <Trash2 size={14} />}{deleting ? '正在删除…' : '删除应用记录'}
+          </Button>
+        </div>
+      </Modal>
     </section>
   )
 }

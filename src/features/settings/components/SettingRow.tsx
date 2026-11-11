@@ -16,7 +16,7 @@ export function SettingRow({ title, description, control, checked, onCheckedChan
     <div className="setting-row">
       <div><strong>{title}</strong><p>{description}</p></div>
       {control ?? (
-        <Switch.Root className="switch-root" checked={checked} onCheckedChange={onCheckedChange}>
+        <Switch.Root className="switch-root" aria-label={title} checked={checked} onCheckedChange={onCheckedChange}>
           <Switch.Thumb className="switch-thumb" />
         </Switch.Root>
       )}
