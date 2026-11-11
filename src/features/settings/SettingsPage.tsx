@@ -214,7 +214,7 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
             )}
             <div className="ai-settings-note">
               <ShieldCheck size={14} />
-              <span>生成命令时会把项目根目录文件名、package.json 脚本与依赖发送给 DeepSeek；API Key 只用于鉴权，不会写进提示词。</span>
+              <span>生成命令时会把项目根目录文件名与最多三层内的 package.json 脚本/依赖摘要发送给 DeepSeek；API Key 只用于鉴权，不会写进提示词。</span>
             </div>
             <div className="ai-settings-foot">
               <span>模型 <code>{aiSettings?.model ?? 'deepseek-chat'}</code></span>

@@ -70,7 +70,7 @@ export function CommandAssistant({ open, onOpenChange, project, backend, notify,
       open={open}
       onOpenChange={onOpenChange}
       title="AI 生成命令"
-      description={`${project.name} · 会读取项目根目录文件名与 package.json 脚本`}
+      description={`${project.name} · 会读取项目目录与各层 package.json 脚本`}
       wide
     >
       <div className="dialog-body ai-assistant">
@@ -92,7 +92,7 @@ export function CommandAssistant({ open, onOpenChange, project, backend, notify,
           }}
         />
         <div className="ai-assistant-toolbar">
-          <span>{backend ? '⌘↵ 快速生成 · 只有你选中的命令会被写入' : 'AI 命令建议需要在 Dockyard 桌面端使用'}</span>
+          <span>{backend ? '⌘↵ 快速生成 · 命令在项目根目录执行，子目录会自动带 cd' : 'AI 命令建议需要在 Dockyard 桌面端使用'}</span>
           <Button variant="primary" disabled={!backend || loading} aria-busy={loading} onClick={() => void generate()}>
             {loading ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />}
             {loading ? '正在生成…' : suggestions.length ? '重新生成' : '生成命令'}

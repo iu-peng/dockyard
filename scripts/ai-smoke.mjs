@@ -68,7 +68,7 @@ try {
           state.aiRequest = args
           return Promise.resolve([
             { label: '开发启动', command: 'pnpm dev --port 4100', reason: '项目使用 pnpm，dev 脚本是 vite。' },
-            { label: '打包', command: 'pnpm build', reason: 'package.json 有 build 脚本。' },
+            { label: '打包', command: 'cd apps/web && pnpm build', reason: '真实入口在 apps/web 子目录。' },
           ])
         }
         if (command === 'save_run_command') {
@@ -102,12 +102,13 @@ try {
   assert.equal(await dialog.locator('.ai-suggestion').count(), 2)
   assert.match(await dialog.locator('.ai-suggestion-command').first().textContent(), /pnpm dev --port 4100/)
   assert.match(await dialog.locator('.ai-suggestion p').first().textContent(), /dev 脚本/)
+  assert.match(await dialog.locator('.ai-suggestion-command').nth(1).textContent(), /cd apps\/web && pnpm build/)
 
   await dialog.getByRole('button', { name: '采用 打包 命令' }).click()
   await dialog.waitFor({ state: 'hidden' })
   const saved = await page.evaluate(() => window.testAI.savedCommand)
-  assert.deepEqual(saved, { id: 'manual-1', command: 'pnpm build' })
-  await page.waitForFunction(() => document.querySelector('.command-block pre')?.textContent === 'pnpm build')
+  assert.deepEqual(saved, { id: 'manual-1', command: 'cd apps/web && pnpm build' })
+  await page.waitForFunction(() => document.querySelector('.command-block pre')?.textContent === 'cd apps/web && pnpm build')
 
   // 设置页：密钥状态、保存与清除。
   await page.getByRole('button', { name: /^设置/ }).click()
@@ -124,7 +125,7 @@ try {
   assert.equal(await page.evaluate(() => window.testAI.cleared), true)
 
   assert.deepEqual(errors, [], `浏览器运行错误：${errors.join('; ')}`)
-  console.log(JSON.stringify({ ok: true, checks: ['AI 建议入口', '需求描述传递', '候选命令列表', '采用后写入启动命令', '设置页密钥状态', '保存密钥', '清除密钥'] }, null, 2))
+  console.log(JSON.stringify({ ok: true, checks: ['AI 建议入口', '需求描述传递', '候选命令列表', '采用后写入启动命令', '子目录 cd 命令原样保存', '设置页密钥状态', '保存密钥', '清除密钥'] }, null, 2))
 } catch (error) {
   console.error('Browser errors:', errors)
   throw error
