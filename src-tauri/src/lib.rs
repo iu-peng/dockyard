@@ -608,8 +608,8 @@ pub fn run() {
             // 剪切板监听：轮询 NSPasteboard changeCount，读取统一分发到主线程。
             clipboard::start_watcher(app.handle().clone(), clipboard_state);
 
-            // Apply the saved appearance before the page runs. The frontend shows
-            // the main window only after its first themed frame is ready.
+            // Apply the saved appearance before the page runs. The main window is
+            // created hidden: launch only adds the menu bar icon.
             tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .initialization_script(&theme_script)
                 .build()?;
@@ -750,8 +750,17 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Dockyard");
+        .build(tauri::generate_context!())
+        .expect("error while building Dockyard")
+        .run(|app, event| {
+            // 启动后仅驻留菜单栏；点击 Dock 图标时没有可见窗口，按系统惯例打开主窗口。
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+        });
 }
 
 #[cfg(test)]
