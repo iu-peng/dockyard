@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import type { Project, ScriptEntry } from '../../types'
-import type { AppBackend, ClipboardItemWire, IgnoredProject, ProjectLog } from './types'
+import type { AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject, ProjectLog } from './types'
 import { fromWire } from './clipboard'
 
 export const backend: AppBackend = {
@@ -49,4 +49,8 @@ export const backend: AppBackend = {
   hideQuickWindow: () => invoke<void>('hide_quick_window'),
   openDataDir: () => invoke<void>('open_data_dir'),
   saveMemoMarkdown: (title, content) => invoke<string>('save_memo_markdown', { title, content }),
+  getAiSettings: () => invoke<AiSettings>('get_ai_settings'),
+  setAiApiKey: (key) => invoke<AiSettings>('set_ai_api_key', { key }),
+  clearAiApiKey: () => invoke<AiSettings>('clear_ai_api_key'),
+  aiSuggestCommands: (projectId, description) => invoke<AiSuggestion[]>('ai_suggest_commands', { id: projectId, description }),
 }

@@ -1,4 +1,5 @@
 mod panel;
+mod ai;
 mod clipboard;
 mod db;
 mod models;
@@ -163,6 +164,69 @@ fn save_run_command(app: AppHandle, id: String, command: String) -> Result<Vec<P
     }
     drop(state);
     project_dtos(&app)
+}
+
+const AI_KEY_SETTING: &str = "ai_api_key";
+
+fn read_ai_settings(app: &AppHandle) -> Result<ai::AiSettings, String> {
+    let state = app.state::<AppState>();
+    let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+    let configured = db::get_setting(&conn, AI_KEY_SETTING)?
+        .map(|key| !key.trim().is_empty())
+        .unwrap_or(false);
+    Ok(ai::AiSettings { configured, model: ai::DEFAULT_MODEL.to_string() })
+}
+
+#[tauri::command]
+fn get_ai_settings(app: AppHandle) -> Result<ai::AiSettings, String> {
+    read_ai_settings(&app)
+}
+
+#[tauri::command]
+fn set_ai_api_key(app: AppHandle, key: String) -> Result<ai::AiSettings, String> {
+    let key = key.trim();
+    if key.len() < 8 || key.len() > 200 || !key.chars().all(|ch| ch.is_ascii_graphic()) {
+        return Err("API Key 格式不正确，请粘贴完整的 DeepSeek Key。".to_string());
+    }
+    {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+        db::set_setting(&conn, AI_KEY_SETTING, key)?;
+    }
+    read_ai_settings(&app)
+}
+
+#[tauri::command]
+fn clear_ai_api_key(app: AppHandle) -> Result<ai::AiSettings, String> {
+    {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+        db::delete_setting(&conn, AI_KEY_SETTING)?;
+    }
+    read_ai_settings(&app)
+}
+
+#[tauri::command]
+async fn ai_suggest_commands(app: AppHandle, id: String, description: String) -> Result<Vec<ai::AiSuggestion>, String> {
+    let description = description.trim();
+    if description.chars().count() > 2000 {
+        return Err("描述最多 2000 字。".to_string());
+    }
+    let record = project_record(&app, &id)?;
+    let api_key = {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+        db::get_setting(&conn, AI_KEY_SETTING)?
+    };
+    let Some(api_key) = api_key.filter(|key| !key.trim().is_empty()) else {
+        return Err("请先在设置中配置 DeepSeek API Key。".to_string());
+    };
+    let root = Path::new(&record.path);
+    if !root.is_dir() {
+        return Err("项目目录不存在，请重新扫描或移除项目。".to_string());
+    }
+    let context = ai::collect_context(root);
+    ai::suggest(ai::ENDPOINT, &api_key, ai::DEFAULT_MODEL, &record, &context, description).await
 }
 
 #[tauri::command]
@@ -711,6 +775,10 @@ pub fn run() {
             add_scan_root,
             add_project,
             save_run_command,
+            get_ai_settings,
+            set_ai_api_key,
+            clear_ai_api_key,
+            ai_suggest_commands,
             rename_project,
             pin_project,
             remove_project,

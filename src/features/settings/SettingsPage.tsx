@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Archive, Check, ChevronDown, ChevronRight, Database, Folder, FolderCog, HardDrive, LoaderCircle, Plus, RotateCcw, SunMoon, TerminalSquare, Trash2 } from 'lucide-react'
+import { Archive, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleAlert, Database, Folder, FolderCog, HardDrive, KeyRound, LoaderCircle, Plus, RotateCcw, ShieldCheck, Sparkles, SunMoon, TerminalSquare, Trash2 } from 'lucide-react'
 import { Button, Modal } from '../../components/ui'
-import type { AppBackend, IgnoredProject } from '../../lib/backend'
+import type { AiSettings, AppBackend, IgnoredProject } from '../../lib/backend'
 import type { Notify } from '../../types'
 import { ScanDirectoryList } from './components/ScanDirectoryList'
 import { SettingRow } from './components/SettingRow'
@@ -26,6 +26,52 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
   const [addingRoot, setAddingRoot] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<IgnoredProject | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
+  const [aiKey, setAiKey] = useState('')
+  const [aiSaving, setAiSaving] = useState(false)
+  const [aiClearing, setAiClearing] = useState(false)
+  const [aiError, setAiError] = useState('')
+
+  useEffect(() => {
+    if (!backend) return
+    let active = true
+    backend.getAiSettings()
+      .then((settings) => { if (active) setAiSettings(settings) })
+      .catch((error) => { if (active) setAiError(`读取 AI 设置失败：${String(error)}`) })
+    return () => { active = false }
+  }, [backend])
+
+  const saveAiKey = async () => {
+    if (!backend || aiSaving) return
+    const key = aiKey.trim()
+    if (!key) return
+    setAiSaving(true)
+    setAiError('')
+    try {
+      setAiSettings(await backend.setAiApiKey(key))
+      setAiKey('')
+      notify('DeepSeek Key 已保存', '在项目详情点击“AI 建议”即可生成命令')
+    } catch (error) {
+      setAiError(String(error))
+    } finally {
+      setAiSaving(false)
+    }
+  }
+
+  const clearAiKey = async () => {
+    if (!backend || aiClearing) return
+    setAiClearing(true)
+    setAiError('')
+    try {
+      setAiSettings(await backend.clearAiApiKey())
+      setAiKey('')
+      notify('已清除 DeepSeek Key', 'AI 命令建议会暂停使用')
+    } catch (error) {
+      setAiError(String(error))
+    } finally {
+      setAiClearing(false)
+    }
+  }
 
   const addScanRoot = async () => {
     if (!backend) return notify('添加扫描目录', '浏览器原型不会访问真实文件系统')
@@ -124,6 +170,63 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
                 <div><strong>没有被忽略的项目</strong><p>从项目列表移除的条目会显示在这里</p></div>
               </div>
             )}
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="settings-section-title">
+            <span><Sparkles size={18} /></span>
+            <div><h2>AI 助手</h2><p>用 DeepSeek 根据项目内容生成启动或打包命令</p></div>
+          </div>
+          <div className="settings-card ai-settings">
+            <div className="ai-settings-head">
+              <span className="directory-icon"><KeyRound size={18} /></span>
+              <div className="ai-settings-copy">
+                <strong>DeepSeek API Key</strong>
+                <p>只保存在本机应用数据库，不会上传或同步。</p>
+              </div>
+              <span className={aiSettings?.configured ? 'ai-key-state is-ready' : 'ai-key-state'}>
+                {aiSettings?.configured ? '已配置' : '未配置'}
+              </span>
+            </div>
+            <form className="ai-key-form" onSubmit={(event) => { event.preventDefault(); void saveAiKey() }}>
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="DeepSeek API Key"
+                value={aiKey}
+                disabled={!backend || aiSaving}
+                placeholder={aiSettings?.configured ? '输入新的 Key 以替换' : 'sk-…'}
+                onChange={(event) => setAiKey(event.target.value)}
+              />
+              <Button type="submit" size="sm" variant="primary" disabled={!backend || aiSaving || !aiKey.trim()}>
+                {aiSaving ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}{aiSaving ? '保存中…' : '保存'}
+              </Button>
+              {aiSettings?.configured && (
+                <Button size="sm" variant="danger-soft" disabled={!backend || aiSaving || aiClearing} onClick={() => void clearAiKey()}>
+                  {aiClearing ? <LoaderCircle size={13} className="spin" /> : <Trash2 size={13} />}{aiClearing ? '清除中…' : '清除'}
+                </Button>
+              )}
+            </form>
+            {aiError && (
+              <div className="ai-settings-error" role="alert"><CircleAlert size={14} /><span>{aiError}</span></div>
+            )}
+            <div className="ai-settings-note">
+              <ShieldCheck size={14} />
+              <span>生成命令时会把项目根目录文件名、package.json 脚本与依赖发送给 DeepSeek；API Key 只用于鉴权，不会写进提示词。</span>
+            </div>
+            <div className="ai-settings-foot">
+              <span>模型 <code>{aiSettings?.model ?? 'deepseek-chat'}</code></span>
+              <button
+                type="button"
+                onClick={() => backend
+                  ? void backend.openUrl('https://platform.deepseek.com/api_keys').catch((error) => notify('打开失败', String(error)))
+                  : notify('获取 API Key', '请在浏览器打开 platform.deepseek.com/api_keys')}
+              >
+                获取 API Key <ArrowUpRight size={12} />
+              </button>
+            </div>
           </div>
         </section>
 

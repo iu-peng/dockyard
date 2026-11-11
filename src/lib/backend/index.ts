@@ -14,6 +14,8 @@ export {
   onQuitRequested,
 } from './events'
 export type {
+  AiSettings,
+  AiSuggestion,
   AppBackend,
   BootstrapData,
   ClipboardItemWire,

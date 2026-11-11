@@ -659,6 +659,12 @@ pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>, Strin
     .map_err(|error| db_error("读取设置失败", error))
 }
 
+pub fn delete_setting(conn: &Connection, key: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM settings WHERE key = ?1", [key])
+        .map(|_| ())
+        .map_err(|error| db_error("删除设置失败", error))
+}
+
 pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
@@ -1268,6 +1274,8 @@ mod tests {
         assert_eq!(get_setting(&conn, "clipboard_paused").unwrap(), None);
         set_setting(&conn, "clipboard_paused", "1").unwrap();
         assert_eq!(get_setting(&conn, "clipboard_paused").unwrap(), Some("1".to_string()));
+        delete_setting(&conn, "clipboard_paused").unwrap();
+        assert_eq!(get_setting(&conn, "clipboard_paused").unwrap(), None);
     }
 }
 

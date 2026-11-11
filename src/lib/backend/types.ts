@@ -23,6 +23,17 @@ export interface ProcessStateEvent {
   exitCode?: number
 }
 
+export interface AiSettings {
+  configured: boolean
+  model: string
+}
+
+export interface AiSuggestion {
+  label: string
+  command: string
+  reason: string
+}
+
 export interface IgnoredProject {
   id: string
   name: string
@@ -83,6 +94,10 @@ export interface AppBackend {
   hideQuickWindow: () => Promise<void>
   openDataDir: () => Promise<void>
   saveMemoMarkdown: (title: string, content: string) => Promise<string>
+  getAiSettings: () => Promise<AiSettings>
+  setAiApiKey: (key: string) => Promise<AiSettings>
+  clearAiApiKey: () => Promise<AiSettings>
+  aiSuggestCommands: (projectId: string, description: string) => Promise<AiSuggestion[]>
 }
 
 export type ProjectBackend = AppBackend

@@ -1,10 +1,12 @@
 import {
-  ArrowUpRight, CircleAlert, CircleStop, Copy, ExternalLink, Folder, Gauge, Maximize2, Pencil, Play, RefreshCw, RotateCw, SquareTerminal, Trash2, X,
+  ArrowUpRight, CircleAlert, CircleStop, Copy, ExternalLink, Folder, Gauge, Maximize2, Pencil, Play, RefreshCw, RotateCw, Sparkles, SquareTerminal, Trash2, X,
 } from 'lucide-react'
+import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { Button, IconButton } from '../../../components/ui'
 import type { AppBackend, ProjectLog } from '../../../lib/backend'
 import type { Notify, Project, QuickCommand } from '../../../types'
+import { CommandAssistant } from './CommandAssistant'
 import ProjectCommands from './ProjectCommands'
 import { ProjectMark } from './ProjectMark'
 import { ProjectStatusLabel } from './ProjectStatusLabel'
@@ -34,6 +36,7 @@ export function ProjectDetail({
   onRename, onEditCommand, onCopyPath, onClearLogs, onExpandLogs,
 }: ProjectDetailProps) {
   const busy = ['starting', 'stopping'].includes(project.status)
+  const [aiOpen, setAiOpen] = useState(false)
   return (
     <aside className="project-detail">
       <div className="detail-topbar">
@@ -62,7 +65,13 @@ export function ProjectDetail({
         </div>
       )}
       <div className="command-block">
-        <div><span>启动命令</span><button onClick={() => onEditCommand(project)}>编辑</button></div>
+        <div>
+          <span>启动命令</span>
+          <div className="command-block-actions">
+            <button className="command-ai-trigger" onClick={() => setAiOpen(true)}><Sparkles size={11} />AI 建议</button>
+            <button onClick={() => onEditCommand(project)}>编辑</button>
+          </div>
+        </div>
         <pre>{project.command || '尚未配置启动命令'}</pre>
         <span className="command-source"><SquareTerminal size={12} />zsh · 项目根目录{project.manual ? ' · 手动配置' : ' · 自动识别'}</span>
       </div>
@@ -122,6 +131,15 @@ export function ProjectDetail({
           }}><ArrowUpRight size={16} /></IconButton>
         )}
       </div>
+      <CommandAssistant
+        key={project.id}
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        project={project}
+        backend={backend}
+        notify={notify}
+        setProjects={setProjects}
+      />
     </aside>
   )
 }
