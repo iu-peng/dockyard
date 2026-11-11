@@ -68,8 +68,33 @@ try {
   await panel.waitForTimeout(300)
   await panel.getByText('请在 Dockyard 桌面端查看服务', { exact: true }).waitFor()
 
+  // 退出确认：只有运行中的服务才需要选择；布局必须收在小窗内容区内。
+  await panel.getByRole('button', { name: /项目/ }).first().click()
+  await panel.getByRole('button', { name: '退出 Dockyard' }).click()
+  const quitDialog = panel.getByRole('alertdialog', { name: '退出 Dockyard？' })
+  await quitDialog.waitFor()
+  assert.match(await quitDialog.textContent(), /托管服务正在运行/)
+  const quitButtons = await quitDialog.getByRole('button').evaluateAll((elements) => elements.map((element) => {
+    const rect = element.getBoundingClientRect()
+    return { y: rect.y, height: rect.height, width: rect.width, text: element.textContent }
+  }))
+  assert.deepEqual(quitButtons.map((button) => button.text), ['保留服务并退出', '停止服务并退出', '取消'])
+  for (let index = 1; index < quitButtons.length; index += 1) {
+    assert.ok(quitButtons[index].y > quitButtons[index - 1].y + quitButtons[index - 1].height, '退出按钮应纵向排列且互不重叠')
+  }
+  assert.equal(new Set(quitButtons.map((button) => Math.round(button.width))).size, 1, '退出按钮应等宽铺满')
+  assert.ok(quitButtons.every((button) => button.height >= 28 && button.height <= 34), '退出按钮高度应保持紧凑')
+  const footerBox = await panel.locator('.panel-footer').boundingBox()
+  assert.ok(quitButtons.at(-1).y + quitButtons.at(-1).height <= footerBox.y, '退出按钮不应压到页脚')
+  const confirmFits = await panel.locator('.panel-quit-confirm').evaluate((element) => element.scrollHeight <= element.clientHeight + 1)
+  assert.ok(confirmFits, '退出确认内容应完整收在小窗内')
+  await quitDialog.getByRole('button', { name: '取消' }).click()
+  await quitDialog.waitFor({ state: 'hidden' })
+  await panel.getByRole('button', { name: /项目/ }).first().click()
+  await panel.locator('.panel-project-card').first().waitFor()
+
   assert.deepEqual(errors, [], `浏览器运行错误：${errors.join('; ')}`)
-  console.log(JSON.stringify({ ok: true, checks: ['备忘录主内容去外框并铺满', '备忘录顶部区域压缩', '备忘录筛选选中态加深', '小窗项目行紧凑行高', '小窗项目状态圆点', '小窗四个标签页含本地服务', '服务标签页浏览器提示与主窗口一致', '停止按钮红色', '运行按钮绿色', '配置按钮琥珀色'], rowHeight, headerHeight }, null, 2))
+  console.log(JSON.stringify({ ok: true, checks: ['备忘录主内容去外框并铺满', '备忘录顶部区域压缩', '备忘录筛选选中态加深', '小窗项目行紧凑行高', '小窗项目状态圆点', '小窗四个标签页含本地服务', '服务标签页浏览器提示与主窗口一致', '停止按钮红色', '运行按钮绿色', '配置按钮琥珀色', '退出确认按钮纵向等宽', '退出确认不压页脚且内容完整', '取消退出确认'], rowHeight, headerHeight }, null, 2))
 } catch (error) {
   console.error('Browser errors:', errors)
   throw error

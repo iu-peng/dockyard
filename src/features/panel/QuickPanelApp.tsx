@@ -130,6 +130,11 @@ export default function QuickPanelApp() {
   }
 
   const running = projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+  // 没有托管服务时退出不需要选择；只有需要决定“停止还是保留”时才确认。
+  const requestQuit = () => {
+    if (running.length > 0) { setConfirmQuit(true); return }
+    void quit('stopped')
+  }
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     if (!keyword) return projects
@@ -146,7 +151,7 @@ export default function QuickPanelApp() {
         <div className="panel-header-actions">
           <IconButton label="打开主窗口" onClick={() => void openMain(tab)}><ExternalLink size={15} /></IconButton>
           <IconButton label="打开设置" onClick={() => void openMain('settings')}><Settings size={15} /></IconButton>
-          <IconButton label="退出 Dockyard" onClick={() => setConfirmQuit(true)}><LogOut size={15} /></IconButton>
+          <IconButton label="退出 Dockyard" onClick={requestQuit}><LogOut size={15} /></IconButton>
         </div>
       </header>
       <nav className="panel-tabs workspace-tabs" aria-label="工作区">
@@ -156,12 +161,14 @@ export default function QuickPanelApp() {
         <button title="在主窗口打开备忘录" onClick={() => void openMain('memos')}><NotebookPen size={13} />备忘录</button>
       </nav>
       {confirmQuit ? (
-        <div className="panel-quit-confirm">
-          <strong>退出 Dockyard？</strong>
-          <p>{running.length ? `还有 ${running.length} 个托管服务。` : '剪切板采集也将停止。'}</p>
-          <Button size="sm" onClick={() => void quit('stopped')}>停止服务并退出</Button>
-          {running.length > 0 && <Button size="sm" onClick={() => void quit('left')}>保留服务并退出</Button>}
-          <Button size="sm" onClick={() => setConfirmQuit(false)}>取消</Button>
+        <div className="panel-quit-confirm" role="alertdialog" aria-labelledby="panel-quit-title" aria-describedby="panel-quit-description">
+          <strong id="panel-quit-title">退出 Dockyard？</strong>
+          <p id="panel-quit-description">还有 {running.length} 个托管服务正在运行。</p>
+          <div className="panel-quit-actions">
+            <Button size="sm" onClick={() => void quit('left')}>保留服务并退出</Button>
+            <Button variant="danger" size="sm" onClick={() => void quit('stopped')}>停止服务并退出</Button>
+            <Button variant="ghost" size="sm" autoFocus onClick={() => setConfirmQuit(false)}>取消</Button>
+          </div>
         </div>
       ) : (
         <>

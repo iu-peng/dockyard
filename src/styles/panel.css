@@ -108,6 +108,11 @@
 .panel-footer {  min-height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-top: 1px solid var(--border-soft); color: var(--muted); font-size: 9.5px; background: var(--sidebar);  }
 .panel-footer button {  border: 0; background: transparent; color: var(--text-secondary); font-size: 9.5px; padding: 0;  }
 .panel-footer button:hover {  color: var(--red);  }
+.panel-quit-confirm {  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 20px 18px;  }
+.panel-quit-confirm strong {  font-size: 13px; letter-spacing: -.01em;  }
+.panel-quit-confirm p {  margin: 6px 0 18px; color: var(--muted); font-size: 11px; line-height: 1.65;  }
+.panel-quit-actions {  display: flex; flex-direction: column; gap: 6px;  }
+.panel-quit-actions .button {  width: 100%; min-height: 30px;  }
 .panel-confirm {  margin: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft);  }
 .panel-confirm strong {  font-size: 11px;  }
 .panel-confirm p {  color: var(--muted); font-size: 10px; line-height: 1.55; margin: 6px 0 0;  }
