@@ -96,7 +96,7 @@ export function useMemos(
     setSelectedId(id)
     setQuery('')
     setFilter('all')
-    notify('已创建备忘录', '标题与正文都会自动保存')
+    notify('已创建备忘录', '内容在本次会话中更新，重启前请导出留存')
     window.setTimeout(() => titleRef.current?.focus(), 40)
   }, [setMemos, notify])
 

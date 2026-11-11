@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Play } from 'lucide-react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { Button, Modal, ToastStack } from '../components/ui'
@@ -6,7 +6,8 @@ import { initialClipboard, initialMemos, initialProjects } from '../data/seed'
 import { useToasts } from '../hooks/useToasts'
 import {
   backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardSkipped,
-  onClipboardUpdated, onNavigate, onProcessLog, onProcessState, onQuitRequested,
+  onClipboardUpdated, onNavigate, onProcessLog, onProcessState, onProjectsUpdated,
+  onProjectsScanFailed, onQuitRequested,
 } from '../lib/backend'
 import type { IgnoredProject, ProjectLog } from '../lib/backend'
 import type { ViewId } from '../types'
@@ -19,8 +20,8 @@ import { Workspace } from './Workspace'
 /** 主窗口：侧栏 + 工作区 + 菜单栏快捷面板。 */
 export default function App() {
   const [view, setView] = useState<ViewId>('projects')
-  const [projects, setProjects] = useState(initialProjects)
-  const [clipboardItems, setClipboardItems] = useState(initialClipboard)
+  const [projects, setProjects] = useState(isTauri ? [] : initialProjects)
+  const [clipboardItems, setClipboardItems] = useState(isTauri ? [] : initialClipboard)
   const [memos, setMemos] = useState(initialMemos)
   const [clipboardPaused, setClipboardPaused] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
@@ -48,11 +49,15 @@ export default function App() {
     setIgnoredProjects(ignored)
   }, [])
 
+  const clipboardPauseWrites = useRef<Promise<void>>(Promise.resolve())
   const handleClipboardPause = useCallback((paused: boolean) => {
-    setClipboardPaused(paused)
-    if (isTauri) {
-      void backend.setClipboardPaused(paused).catch((error) => notify('暂停设置失败', String(error)))
+    if (!isTauri) {
+      setClipboardPaused(paused)
+      return
     }
+    clipboardPauseWrites.current = clipboardPauseWrites.current
+      .then(async () => { setClipboardPaused(await backend.setClipboardPaused(paused)) })
+      .catch((error) => notify('暂停设置失败', String(error)))
   }, [notify])
 
   const deleteIgnored = useCallback(async (id: string) => {
@@ -70,21 +75,17 @@ export default function App() {
   useEffect(() => {
     if (!isTauri) return
     let mounted = true
-    void refreshBootstrap().then(async () => {
-      // 应用启动时触发的后台扫描此时可能刚完成，再取一次结果。
-      const data = await bootstrapNative()
-      if (mounted) {
-        setProjects(data.projects)
-        setScanRoots(data.scanRoots)
-        setDataDir(data.dataDir)
-      }
-    }).catch(() => undefined)
     const unlisteners = [
+      onProjectsUpdated(() => {
+        if (!mounted) return
+        void refreshBootstrap().catch((error) => { if (mounted) notify('读取本地数据失败', String(error)) })
+      }),
+      onProjectsScanFailed((message) => { if (mounted) notify('项目扫描失败', message) }),
       onProcessLog((event) => {
         if (!mounted) return
         setNativeLogs((current) => ({
           ...current,
-          [event.projectId]: [...(current[event.projectId] ?? []), { time: event.time, text: event.text, tone: event.tone }],
+          [event.projectId]: [...(current[event.projectId] ?? []).slice(-1999), { time: event.time, text: event.text, tone: event.tone }],
         }))
       }),
       onProcessState((event) => {
@@ -100,6 +101,9 @@ export default function App() {
       // 菜单栏“退出”在有托管服务时打开确认弹窗。
       onQuitRequested(() => setQuitOpen(true)),
     ]
+    void Promise.all(unlisteners)
+      .then(() => { if (mounted) return refreshBootstrap() })
+      .catch((error) => { if (mounted) notify('读取本地数据失败', String(error)) })
     return () => {
       mounted = false
       unlisteners.forEach((item) => void item.then((unlisten) => unlisten()))
@@ -134,19 +138,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  useEffect(() => {
+    if (view !== 'settings' || !isTauri) return
+    let active = true
+    void Promise.all([backend.getIgnoredProjects(), bootstrapNative()])
+      .then(([ignored, bootstrap]) => {
+        if (!active) return
+        setIgnoredProjects(ignored)
+        setScanRoots(bootstrap.scanRoots)
+        setDataDir(bootstrap.dataDir)
+      })
+      .catch((error) => { if (active) notify('读取设置失败', String(error)) })
+    return () => { active = false }
+  }, [view, notify])
+
   const changeView = (next: ViewId) => {
     setView(next)
     setQuickOpen(false)
-    // 进入设置时刷新忽略列表与扫描根目录，确保移除项目后立刻可见。
-    if (next === 'settings' && isTauri) {
-      void Promise.all([backend.getIgnoredProjects(), bootstrapNative()])
-        .then(([ignored, bootstrap]) => {
-          setIgnoredProjects(ignored)
-          setScanRoots(bootstrap.scanRoots)
-          setDataDir(bootstrap.dataDir)
-        })
-        .catch(() => undefined)
-    }
   }
 
   const quit = async (mode: 'stopped' | 'left') => {
@@ -186,7 +194,7 @@ export default function App() {
         <TitleBar
           quickOpen={quickOpen}
           onToggleQuickPanel={() => setQuickOpen((open) => !open)}
-          onNotify={() => notify('没有新通知', '所有服务都在正常工作')}
+          onNotify={() => notify('通知说明', '运行状态系统通知尚未接入，项目状态和日志可在工作区查看。')}
           onDragError={(message) => notify('窗口拖动失败', message)}
         />
         <div className="app-body">

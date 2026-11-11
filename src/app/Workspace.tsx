@@ -75,6 +75,7 @@ export function Workspace(props: WorkspaceProps) {
       ignoredProjects={ignoredProjects}
       onRestoreProject={onRestoreProject}
       onDeleteProject={onDeleteProject}
+      onScanRootsChanged={refreshBootstrap}
       dataDir={dataDir}
       scanRoots={scanRoots}
     />

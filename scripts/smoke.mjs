@@ -149,7 +149,8 @@ try {
   const editor = page.locator('.memo-editor')
   await editor.fill('Dockyard 第一版原则\n\n浏览器冒烟测试已通过。')
   await page.waitForTimeout(650)
-  assert.match(await page.locator('.save-state').innerText(), /已自动保存/)
+  assert.match(await page.locator('.save-state').innerText(), /本次会话已更新/)
+  await page.getByText('重启前请导出留存', { exact: true }).waitFor()
 
   await page.getByRole('button', { name: '设置', exact: false }).click()
   await page.getByRole('button', { name: '浅色', exact: true }).click()
@@ -191,7 +192,7 @@ try {
   await injectedContext.close()
 
   assert.deepEqual(errors, [], `浏览器运行错误：${errors.join('; ')}`)
-  console.log(JSON.stringify({ ok: true, checks: ['项目列表', '菜单栏面板', '手动命令与启停', '剪切板固定与暂停', '备忘录自动保存', '浅色主题', '脚本与快捷命令', '托盘项目与剪切板操作', '跨窗口主题同步', '重启恢复主题与原生偏好优先', '界面与输入框全选行为', '选择命令不执行与紧凑点击边界', '自定义名称跨重启', '剪切板图片预览', '日志窗口顶部底部跳转'], screenshots: artifacts }, null, 2))
+  console.log(JSON.stringify({ ok: true, checks: ['项目列表', '菜单栏面板', '手动命令与启停', '剪切板固定与暂停', '备忘录会话更新与导出提示', '浅色主题', '脚本与快捷命令', '托盘项目与剪切板操作', '跨窗口主题同步', '重启恢复主题与原生偏好优先', '界面与输入框全选行为', '选择命令不执行与紧凑点击边界', '自定义名称跨重启', '剪切板图片预览', '日志窗口顶部底部跳转'], screenshots: artifacts }, null, 2))
 } finally {
   await browser.close()
 }

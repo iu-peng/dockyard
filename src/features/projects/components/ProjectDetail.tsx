@@ -107,8 +107,10 @@ export function ProjectDetail({
             <Button variant="danger-soft" onClick={() => onStop(project)}><CircleStop size={15} />停止</Button>
             <Button variant="primary" onClick={() => onRestart(project)}><RotateCw size={15} />重启</Button>
           </>
+        ) : project.status === 'starting' ? (
+          <Button variant="danger-soft" onClick={() => onStop(project)}><CircleStop size={15} />停止</Button>
         ) : busy ? (
-          <Button disabled><RefreshCw size={14} className="spin" />{project.status === 'starting' ? '正在启动' : '正在停止'}</Button>
+          <Button disabled><RefreshCw size={14} className="spin" />正在停止</Button>
         ) : (
           <Button variant="run" onClick={() => onRun(project)}><Play size={14} fill="currentColor" />{project.runnable ? '运行 Dev' : '配置并运行'}</Button>
         )}

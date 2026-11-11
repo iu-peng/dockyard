@@ -13,12 +13,13 @@ export interface SettingsPageProps {
   ignoredProjects?: IgnoredProject[]
   onRestoreProject?: (id: string) => void
   onDeleteProject?: (id: string) => Promise<void>
+  onScanRootsChanged?: () => Promise<void>
   dataDir?: string
   scanRoots?: string[]
 }
 
 /** 设置页：外观、项目扫描、忽略列表、数据与运行环境。 */
-export default function SettingsPage({ notify, backend, ignoredProjects = [], onRestoreProject, onDeleteProject, dataDir, scanRoots = [] }: SettingsPageProps) {
+export default function SettingsPage({ notify, backend, ignoredProjects = [], onRestoreProject, onDeleteProject, onScanRootsChanged, dataDir, scanRoots = [] }: SettingsPageProps) {
   const [launchAtLogin, setLaunchAtLogin] = useState(true)
   const [notifications, setNotifications] = useState(true)
   const [editor, setEditor] = useState('VS Code')
@@ -31,7 +32,10 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
     setAddingRoot(true)
     try {
       const updated = await backend.addScanRoot()
-      if (updated) notify('扫描目录已添加', '已完成第一次扫描')
+      if (updated) {
+        await onScanRootsChanged?.()
+        notify('扫描目录已添加', '已完成第一次扫描')
+      }
     } catch (error) { notify('添加目录失败', String(error)) }
     finally { setAddingRoot(false) }
   }
@@ -62,7 +66,7 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
             <div><h2>通用设置</h2><p>启动行为、通知和默认打开方式</p></div>
           </div>
           <div className="settings-card">
-            <SettingRow title="登录时启动" description="在菜单栏保持可用，不自动打开主窗口。" checked={launchAtLogin} onCheckedChange={setLaunchAtLogin} />
+            <SettingRow title="登录时启动" description="当前为界面预览，登录启动能力尚未接入。" checked={launchAtLogin} onCheckedChange={setLaunchAtLogin} />
             <SettingRow title="默认项目编辑器" description="当前为本地预览选项；单个项目可通过“打开”菜单选择。" control={
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
@@ -82,7 +86,7 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
             } />
-            <SettingRow title="运行状态通知" description="启动失败或托管进程意外退出时通知。" checked={notifications} onCheckedChange={setNotifications} />
+            <SettingRow title="运行状态通知" description="当前为界面预览，运行状态系统通知尚未接入。" checked={notifications} onCheckedChange={setNotifications} />
           </div>
         </section>
 
@@ -150,7 +154,7 @@ export default function SettingsPage({ notify, backend, ignoredProjects = [], on
             <div><span>默认 Shell</span><strong>/bin/zsh</strong></div>
             <div><span>菜单栏面板</span><strong>左键点击图标</strong></div>
             <div><span>剪切板监听</span><strong>本机轮询</strong></div>
-            <Button size="sm" onClick={() => notify('环境检测完成', 'zsh 与系统剪切板均可用')}><ChevronRight size={13} />查看说明</Button>
+            <Button size="sm" onClick={() => notify('运行环境说明', '托管命令使用本机 zsh 登录环境，剪切板由 macOS 系统接口读取。')}><ChevronRight size={13} />查看说明</Button>
           </div>
         </section>
       </div>

@@ -70,6 +70,6 @@
 .view-header h1 {  font-size:19px; line-height:1.2;  }
 .view-header .eyebrow, .view-header p {  display:none;  }
 /* Persistent appearance control directly above Settings. */
-.sidebar-theme {  display:grid; grid-template-columns: 1fr 1fr 1.45fr; gap:3px; margin:6px 1px; padding:3px; border:1px solid var(--border-soft); border-radius:7px;  }
-.sidebar-theme button {  min-width:0; display:flex; align-items:center; justify-content:center; gap:4px; min-height:29px; padding:0 4px; background:transparent; border:0; border-radius:4px; color:var(--muted); font-size: 9.5px; white-space:nowrap; transition: background-color .15s ease, color .15s ease;  }
+.sidebar-theme {  display:grid; grid-template-columns: 1fr 1fr 1.45fr; gap:3px; margin:6px 1px; padding:2px; border:1px solid var(--border-soft); border-radius:7px;  }
+.sidebar-theme button {  min-width:0; display:flex; align-items:center; justify-content:center; gap:4px; height:24px; padding:0 4px; background:transparent; border:0; border-radius:4px; color:var(--muted); font-size: 9.5px; white-space:nowrap; transition: background-color .15s ease, color .15s ease;  }
 .sidebar-theme button[aria-pressed="true"] {  color:var(--accent); background:var(--accent-soft);  }

@@ -9,6 +9,8 @@ export {
   onNavigate,
   onProcessLog,
   onProcessState,
+  onProjectsUpdated,
+  onProjectsScanFailed,
   onQuitRequested,
 } from './events'
 export type {

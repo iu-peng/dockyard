@@ -24,6 +24,7 @@ libc = "0.2"
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
 objc2 = "0.6"
+block2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSPasteboard", "NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSURL", "NSArray", "NSObject"] }
 

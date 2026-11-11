@@ -653,6 +653,7 @@ dependencies = [
 name = "dockyard"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "chrono",
  "image",
  "libc",

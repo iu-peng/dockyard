@@ -14,6 +14,14 @@ export async function bootstrapNative(): Promise<BootstrapData> {
   return invoke<BootstrapData>('get_bootstrap')
 }
 
+export function onProjectsUpdated(callback: () => void) {
+  return listen('projects-updated', callback)
+}
+
+export function onProjectsScanFailed(callback: (message: string) => void) {
+  return listen<string>('projects-scan-failed', (event) => callback(event.payload))
+}
+
 export function onProcessLog(callback: (event: ProcessLogEvent) => void) {
   return listen<ProcessLogEvent>('process-log', (event) => callback(event.payload))
 }

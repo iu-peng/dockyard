@@ -260,14 +260,16 @@ fn stop_project(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn restart_project(app: AppHandle, id: String) -> Result<(), String> {
-    let mut record = project_record(&app, &id)?;
-    let state = app.state::<AppState>();
-    if let Some(command) = process::last_command(&state.runtime, &id) {
-        record.command = command;
-        record.runnable = true;
-    }
-    process::restart(app.clone(), state.runtime.clone(), record)
+async fn restart_project(app: AppHandle, id: String) -> Result<(), String> {
+    let runtime = app.state::<AppState>().runtime.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut record = project_record(&app, &id)?;
+        if let Some(command) = process::last_command(&runtime, &id) {
+            record.command = command;
+            record.runnable = true;
+        }
+        process::restart(app, runtime, record)
+    }).await.map_err(|error| format!("重启项目任务失败：{error}"))?
 }
 
 #[tauri::command]
@@ -314,10 +316,12 @@ fn open_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn quit_app(app: AppHandle, mode: String) -> Result<(), String> {
-    let state = app.state::<AppState>();
+async fn quit_app(app: AppHandle, mode: String) -> Result<(), String> {
     if mode == "stopped" {
-        process::stop_all_and_wait(app.clone(), state.runtime.clone())?;
+        let runtime = app.state::<AppState>().runtime.clone();
+        let emitter = app.clone();
+        tauri::async_runtime::spawn_blocking(move || process::stop_all_and_wait(emitter, runtime))
+            .await.map_err(|error| format!("停止服务任务失败：{error}"))??;
     }
     // "left" 模式不停止进程，直接退出；托管关系随之解除。
     app.exit(0);
@@ -463,9 +467,7 @@ fn show_main_window(app: AppHandle, view: Option<String>) -> Result<(), String> 
 
 #[tauri::command]
 fn hide_quick_window(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("quick") {
-        let _ = window.hide();
-    }
+    panel::hide(&app);
     Ok(())
 }
 
@@ -526,8 +528,7 @@ fn set_tray_state(app: &AppHandle, active: bool) {
 fn toggle_quick_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("quick") else { return };
     if window.is_visible().unwrap_or(false) {
-        let _ = window.hide();
-        set_tray_state(app, false);
+        panel::hide(app);
         return;
     }
     if let Err(error) = panel::position(app) {
@@ -536,10 +537,6 @@ fn toggle_quick_window(app: &AppHandle) {
     }
     let _ = window.show();
     let _ = window.set_focus();
-    if panel::position(app).is_err() {
-        let _ = window.hide();
-        return;
-    }
     let _ = window.emit("quick-opened", ());
     set_tray_state(app, true);
 }
@@ -600,9 +597,13 @@ pub fn run() {
                 clipboard_paused: paused_flag,
                 data_dir: data_dir.clone(),
             });
-            // 启动扫描异步执行，不阻塞窗口展示。
+            // 扫描完成后让所有窗口重新读取结果，慢目录也能在首帧之后补齐。
+            let scan_app = app.handle().clone();
             std::thread::spawn(move || {
-                let _ = scanner::scan_all(&conn_for_scan);
+                match scanner::scan_all(&conn_for_scan) {
+                    Ok(_) => { let _ = scan_app.emit("projects-updated", ()); }
+                    Err(error) => { let _ = scan_app.emit("projects-scan-failed", error); }
+                }
             });
             // 剪切板监听：轮询 NSPasteboard changeCount，读取统一分发到主线程。
             clipboard::start_watcher(app.handle().clone(), clipboard_state);
@@ -693,7 +694,7 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
-            panel::start_following(app.handle().clone());
+            panel::start_monitoring(app.handle().clone())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -741,9 +742,7 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             if window.label() == "quick" && matches!(event, tauri::WindowEvent::Focused(false)) {
-                let _ = window.hide();
-                // 悬浮面板收起后菜单栏图标回到未展开的描边态。
-                set_tray_state(window.app_handle(), false);
+                panel::hide(window.app_handle());
             }
             // 关闭主窗口只隐藏，不退出应用；通过菜单栏“退出”才真正退出。
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

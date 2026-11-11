@@ -20,6 +20,7 @@ try {
       { id: 'restore-me', name: '待恢复项目', path: '/Users/test/workspace/restore-me' },
     ]
     let pendingDelete
+    const roots = ['/Users/test/workspace']
     const requests = []
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
     window.__TAURI_INTERNALS__ = {
@@ -27,7 +28,9 @@ try {
       transformCallback() { return nextId++ },
       unregisterCallback() {},
       invoke(command, args) {
-        if (command === 'get_bootstrap') return Promise.resolve({ projects: [], scanRoots: ['/Users/test/workspace'], dataDir: '/Users/test/Library/Application Support/com.dockyard.dev' })
+        if (command === 'get_bootstrap') return Promise.resolve({ projects: [], scanRoots: [...roots], dataDir: '/Users/test/Library/Application Support/com.dockyard.dev' })
+        if (command === 'plugin:dialog|open') return Promise.resolve('/Users/test/new-root')
+        if (command === 'add_scan_root') { roots.push(args.path); return Promise.resolve([]) }
         if (command === 'get_clipboard_items') return Promise.resolve([])
         if (command === 'get_clipboard_paused') return Promise.resolve(false)
         if (command === 'get_ignored_projects') return Promise.resolve(structuredClone(ignored))
@@ -48,6 +51,7 @@ try {
     }
     window.testIPC = {
       requests,
+      addIgnored(project) { ignored.push(project) },
       finishDelete(error) {
         const pending = pendingDelete
         pendingDelete = undefined
@@ -64,6 +68,9 @@ try {
   await page.getByRole('heading', { name: '设置', exact: true }).waitFor()
   await page.getByRole('button', { name: '删除 待删除项目 的应用记录' }).waitFor()
   assert.equal(await page.locator('.settings-view select').count(), 0)
+  assert.ok(await page.getByRole('group', { name: '外观主题' }).evaluate((element) => element.getBoundingClientRect().height) <= 30)
+  await page.getByRole('button', { name: '添加扫描目录', exact: true }).click()
+  await page.locator('.scan-directory strong[title="/Users/test/new-root"]').waitFor()
 
   const editor = page.getByRole('button', { name: /默认项目编辑器/ })
   await editor.click()
@@ -114,8 +121,12 @@ try {
   assert.deepEqual(await page.evaluate(() => window.testIPC.requests), ['delete-me', 'delete-me'])
   await page.getByRole('button', { name: '恢复 待恢复项目', exact: true }).click()
   await page.getByText('没有被忽略的项目', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '项目管理', exact: true }).click()
+  await page.evaluate(() => window.testIPC.addIgnored({ id: 'shortcut', name: '快捷键刷新项目', path: '/Users/test/shortcut' }))
+  await page.keyboard.press('Meta+,')
+  await page.getByRole('button', { name: '恢复 快捷键刷新项目', exact: true }).waitFor()
   assert.deepEqual(errors, [])
-  console.log(JSON.stringify({ ok: true, checks: ['设置页正常入口', '自定义编辑器菜单', '键盘选择', '浅深色与窄窗口', '删除取消', '异步禁用与关闭保护', '失败保留对话框', '删除成功刷新', '恢复与空状态'] }, null, 2))
+  console.log(JSON.stringify({ ok: true, checks: ['设置页正常入口', '紧凑主题按钮组', '扫描目录添加后即时刷新', '自定义编辑器菜单', '键盘选择', '浅深色与窄窗口', '删除取消', '异步禁用与关闭保护', '失败保留对话框', '删除成功刷新', '恢复与空状态', '快捷键进入设置刷新'] }, null, 2))
 } finally {
   await browser.close()
 }

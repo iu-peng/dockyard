@@ -21,6 +21,7 @@ struct ManagedProcess {
 
 #[derive(Default)]
 struct RuntimeInner {
+    shutting_down: bool,
     processes: HashMap<String, ManagedProcess>,
     logs: HashMap<String, VecDeque<LogLine>>,
     last_commands: HashMap<String, String>,
@@ -214,7 +215,12 @@ fi
 }
 
 pub fn start<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, record: ProjectRecord) -> Result<(), String> {
-    if is_active(&runtime, &record.id) {
+    // 后台重启与窗口启动可并发到达，检查和登记必须处于同一次锁定中。
+    let mut inner = runtime.inner.lock().map_err(|_| "无法锁定运行状态。".to_string())?;
+    if inner.shutting_down {
+        return Err("正在停止服务并退出，请等待操作完成。".to_string());
+    }
+    if inner.processes.contains_key(&record.id) {
         return Err("该项目已有活动实例，请先停止或重启。".to_string());
     }
     if !record.runnable || record.command.trim().is_empty() {
@@ -225,7 +231,7 @@ pub fn start<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, record: P
     }
 
     let project_id = record.id.clone();
-    clear_logs(&runtime, &project_id);
+    inner.logs.remove(&project_id);
     let script = launch_script(&record.command);
     let yarn_cli = runtime.yarn_cli.lock().ok().and_then(|path| path.clone());
     let mut command = Command::new("/bin/zsh");
@@ -247,19 +253,17 @@ pub fn start<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, record: P
         .map_err(|error| format!("无法启动 zsh：{error}"))?;
     let pid = child.id();
 
-    {
-        let mut inner = runtime.inner.lock().map_err(|_| "无法锁定运行状态。".to_string())?;
-        inner.last_commands.insert(project_id.clone(), record.command.clone());
-        inner.processes.insert(project_id.clone(), ManagedProcess {
-            pid,
-            start_time: crate::services::process_start_time(pid),
-            status: "starting".to_string(),
-            port: None,
-        });
-    }
+    inner.last_commands.insert(project_id.clone(), record.command.clone());
+    inner.processes.insert(project_id.clone(), ManagedProcess {
+        pid,
+        start_time: crate::services::process_start_time(pid),
+        status: "starting".to_string(),
+        port: None,
+    });
+    send_state(&emitter, &project_id, "starting", None, None);
+    drop(inner);
     push_log(&emitter, &runtime, &project_id, record.command.replace('\n', " && "), "command");
     push_log(&emitter, &runtime, &project_id, format!("Managed process started · pid {pid}"), "muted");
-    send_state(&emitter, &project_id, "starting", None, None);
 
     let stdout = child.stdout.take().ok_or_else(|| "无法读取标准输出。".to_string())?;
     let stderr = child.stderr.take().ok_or_else(|| "无法读取错误输出。".to_string())?;
@@ -295,17 +299,19 @@ fn spawn_exit_monitor<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, 
         let pid = child.id();
         let result = child.wait();
         let exit_code = result.as_ref().ok().and_then(|status| status.code());
-        if let Ok(mut inner) = runtime.inner.lock() {
+        {
+            let Ok(mut inner) = runtime.inner.lock() else { return; };
             if inner.processes.get(&project_id).map(|process| process.pid) != Some(pid) {
                 return;
             }
             inner.processes.remove(&project_id);
+            // 新一轮启动取得锁前，先把旧实例的最终状态排入事件队列。
+            send_state(&emitter, &project_id, "stopped", None, exit_code);
         }
         match result {
             Ok(status) => push_log(&emitter, &runtime, &project_id, format!("Process exited · {status}"), if status.success() { "muted" } else { "error" }),
             Err(error) => push_log(&emitter, &runtime, &project_id, format!("等待进程结束失败：{error}"), "error"),
         }
-        send_state(&emitter, &project_id, "stopped", None, exit_code);
     });
 }
 
@@ -324,10 +330,10 @@ pub fn stop<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, project_id
             if process.pid == managed.pid && process.start_time == managed.start_time {
                 process.status = "stopping".to_string();
                 process.port = None;
+                send_state(&emitter, project_id, "stopping", None, None);
             }
         }
     }
-    send_state(&emitter, project_id, "stopping", None, None);
     push_log(&emitter, &runtime, project_id, "SIGTERM sent to managed process group".to_string(), "muted");
 
     // Escalation is available only through the service controller's explicit
@@ -359,19 +365,45 @@ pub fn restart<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, record:
 }
 
 pub fn stop_all_and_wait<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>) -> Result<(), String> {
-    let ids = runtime.inner.lock().map_err(|_| "无法锁定运行状态。".to_string())?
-        .processes.keys().cloned().collect::<Vec<_>>();
-    for id in &ids {
-        stop(emitter.clone(), runtime.clone(), id)?;
-    }
-    let deadline = Instant::now() + Duration::from_secs(7);
-    while has_active_processes(&runtime) {
-        if Instant::now() >= deadline {
-            return Err("部分服务未能及时停止，已取消退出。".to_string());
+    let ids = {
+        let mut inner = runtime.inner.lock().map_err(|_| "无法锁定运行状态。".to_string())?;
+        if inner.shutting_down {
+            return Err("正在停止服务并退出，请等待操作完成。".to_string());
         }
-        thread::sleep(Duration::from_millis(100));
+        inner.shutting_down = true;
+        inner.processes.keys().cloned().collect::<Vec<_>>()
+    };
+    let result = (|| {
+        for id in &ids {
+            stop(emitter.clone(), runtime.clone(), id)?;
+        }
+        let deadline = Instant::now() + Duration::from_secs(7);
+        while has_active_processes(&runtime) {
+            if Instant::now() >= deadline {
+                return Err("部分服务未能及时停止，已取消退出。".to_string());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        if let Ok(mut inner) = runtime.inner.lock() {
+            inner.shutting_down = false;
+        }
     }
-    Ok(())
+    result
+}
+
+fn update_listening_state<E: ProcessEvents>(emitter: &E, runtime: &Arc<RuntimeState>, project_id: &str, pid: u32, port: Option<u16>) -> bool {
+    let Ok(mut inner) = runtime.inner.lock() else { return false; };
+    let Some(process) = inner.processes.get_mut(project_id)
+        .filter(|process| process.pid == pid && matches!(process.status.as_str(), "starting" | "running"))
+    else { return false; };
+    process.port = port;
+    process.status = if port.is_some() { "running" } else { "starting" }.to_string();
+    // 检查、更新和事件入队保持顺序，停止中的实例及旧探测结果均不再广播。
+    send_state(emitter, project_id, &process.status, port, None);
+    true
 }
 
 fn spawn_port_monitor<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, project_id: String, pid: u32) {
@@ -387,13 +419,9 @@ fn spawn_port_monitor<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, 
             }
             let port = detect_listening_port(pid);
             if port != previous {
-                if let Ok(mut inner) = runtime.inner.lock() {
-                    if let Some(process) = inner.processes.get_mut(&project_id).filter(|process| process.pid == pid) {
-                        process.port = port;
-                        process.status = if port.is_some() { "running" } else { "starting" }.to_string();
-                    }
+                if !update_listening_state(&emitter, &runtime, &project_id, pid, port) {
+                    break;
                 }
-                send_state(&emitter, &project_id, if port.is_some() { "running" } else { "starting" }, port, None);
                 previous = port;
             }
             thread::sleep(Duration::from_secs(2));
@@ -610,13 +638,61 @@ printf 'corepack-yarn-%s\n' "$2"
     #[derive(Clone, Default)]
     struct TestEvents {
         logs: Arc<Mutex<Vec<ProcessLogEvent>>>,
+        states: Arc<Mutex<Vec<ProcessStateEvent>>>,
+        runtime_for_state: Option<Arc<RuntimeState>>,
     }
 
     impl ProcessEvents for TestEvents {
         fn send_log(&self, event: ProcessLogEvent) {
             self.logs.lock().unwrap().push(event);
         }
-        fn send_state(&self, _event: ProcessStateEvent) {}
+        fn send_state(&self, event: ProcessStateEvent) {
+            if let Some(runtime) = &self.runtime_for_state {
+                assert!(runtime.inner.try_lock().is_err(), "state events must be queued while the runtime update is locked");
+            }
+            self.states.lock().unwrap().push(event);
+        }
+    }
+
+    #[test]
+    fn listening_result_rejects_old_or_stopping_instances() {
+        let runtime = Arc::new(RuntimeState::default());
+        let events = TestEvents { runtime_for_state: Some(runtime.clone()), ..TestEvents::default() };
+        runtime.inner.lock().unwrap().processes.insert("project".into(), ManagedProcess {
+            pid: 200,
+            start_time: Some("test-identity".into()),
+            status: "starting".into(),
+            port: None,
+        });
+        assert!(!update_listening_state(&events, &runtime, "project", 100, Some(3000)));
+        assert!(!update_listening_state(&events, &runtime, "missing", 200, Some(3000)));
+        assert_eq!(snapshot(&runtime, "project"), ("starting".into(), None));
+        assert!(events.states.lock().unwrap().is_empty());
+        assert!(update_listening_state(&events, &runtime, "project", 200, Some(4000)));
+        assert_eq!(snapshot(&runtime, "project"), ("running".into(), Some(4000)));
+        runtime.inner.lock().unwrap().processes.get_mut("project").unwrap().status = "stopping".into();
+        assert!(!update_listening_state(&events, &runtime, "project", 200, None));
+        assert_eq!(snapshot(&runtime, "project"), ("stopping".into(), Some(4000)));
+        let states = events.states.lock().unwrap();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].status, "running");
+        assert_eq!(states[0].port, Some(4000));
+    }
+
+    #[test]
+    fn shutdown_failure_reopens_the_start_gate() {
+        let runtime = Arc::new(RuntimeState::default());
+        runtime.inner.lock().unwrap().processes.insert("unverifiable".into(), ManagedProcess {
+            pid: u32::MAX,
+            start_time: None,
+            status: "running".into(),
+            port: None,
+        });
+        assert!(stop_all_and_wait(TestEvents::default(), runtime.clone()).is_err());
+        assert!(!runtime.inner.lock().unwrap().shutting_down);
+        runtime.inner.lock().unwrap().processes.clear();
+        stop_all_and_wait(TestEvents::default(), runtime.clone()).unwrap();
+        assert!(runtime.inner.lock().unwrap().shutting_down);
     }
 
     #[test]
@@ -634,20 +710,23 @@ printf 'corepack-yarn-%s\n' "$2"
             issue: None,
             updated: String::new(),
         };
-        let events = TestEvents::default();
         let runtime = Arc::new(RuntimeState::default());
+        let events = TestEvents { runtime_for_state: Some(runtime.clone()), ..TestEvents::default() };
         start(events.clone(), runtime.clone(), record).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         while !events.logs.lock().unwrap().iter().any(|line| line.text.contains("dockyard-ready")) {
             assert!(Instant::now() < deadline, "timed out waiting for process output");
             thread::sleep(Duration::from_millis(50));
         }
-        stop(events, runtime.clone(), "process-test").unwrap();
+        stop(events.clone(), runtime.clone(), "process-test").unwrap();
         let deadline = Instant::now() + Duration::from_secs(7);
         while is_active(&runtime, "process-test") {
             assert!(Instant::now() < deadline, "process did not stop");
             thread::sleep(Duration::from_millis(50));
         }
         assert!(logs_for(&runtime, "process-test").iter().any(|line| line.text.contains("dockyard-ready")));
+        let states = events.states.lock().unwrap();
+        assert_eq!(states.first().unwrap().status, "starting");
+        assert_eq!(states.last().unwrap().status, "stopped");
     }
 }

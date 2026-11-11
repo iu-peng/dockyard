@@ -86,11 +86,11 @@ export function MemoEditor({
       <footer className="memo-editor-footer">
         <span className={saved ? 'save-state' : 'save-state saving'}>
           {saved ? <Check size={11} /> : <span className="mini-loader" />}
-          {saved ? '已自动保存' : '保存中'}
+          {saved ? '本次会话已更新' : '正在更新'}
         </span>
         <span>{memo.body.length} 字符</span>
         <span>{memo.body ? memo.body.split('\n').length : 0} 行</span>
-        <span className="memo-footer-hint"><kbd>⌘⇧C</kbd>复制全文<kbd>⌘⇧T</kbd>时间戳</span>
+        <span className="memo-footer-hint">重启前请导出留存</span>
       </footer>
     </div>
   )
