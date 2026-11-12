@@ -1,16 +1,17 @@
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{define_class, ClassType};
+use objc2::{define_class, AnyThread, DefinedClass};
 use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
-    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationSettings,
+    UNNotificationDefaultActionIdentifier, UNNotificationPresentationOptions, UNNotificationRequest,
+    UNNotificationResponse, UNNotificationSettings,
     UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 use std::cell::OnceCell;
 use std::ptr::NonNull;
-use tauri::async_runtime::channel;
+use tauri::{async_runtime::channel, AppHandle};
 use uuid::Uuid;
 
 use super::NotificationStatus;
@@ -18,6 +19,7 @@ use super::NotificationStatus;
 define_class!(
     #[unsafe(super(NSObject))]
     #[name = "DockyardReminderNotificationDelegate"]
+    #[ivars = AppHandle]
     struct NotificationDelegate;
 
     unsafe impl NSObjectProtocol for NotificationDelegate {}
@@ -36,6 +38,27 @@ define_class!(
                     | UNNotificationPresentationOptions::Sound,
             ));
         }
+
+        #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+        fn respond(
+            &self,
+            _center: &UNUserNotificationCenter,
+            response: &UNNotificationResponse,
+            completion: &DynBlock<dyn Fn()>,
+        ) {
+            if *response.actionIdentifier() == *unsafe { UNNotificationDefaultActionIdentifier } {
+                let app = self.ivars().clone();
+                let window_app = app.clone();
+                if let Err(error) = app.run_on_main_thread(move || {
+                    if let Err(error) = crate::show_main_window(window_app, Some("reminders".into())) {
+                        eprintln!("打开通知提醒失败：{error}");
+                    }
+                }) {
+                    eprintln!("打开通知提醒失败：{error}");
+                }
+            }
+            completion.call(());
+        }
     }
 );
 
@@ -51,10 +74,14 @@ fn center() -> Option<Retained<UNUserNotificationCenter>> {
     Some(UNUserNotificationCenter::currentNotificationCenter())
 }
 
-pub(super) fn init() {
+pub(super) fn init(app: AppHandle) {
     if let Some(center) = center() {
         DELEGATE.with(|cell| {
-            let delegate = cell.get_or_init(|| unsafe { objc2::msg_send![NotificationDelegate::class(), new] });
+            let delegate = cell.get_or_init(|| {
+                let delegate = NotificationDelegate::alloc().set_ivars(app);
+                // NSObject's initializer completes the allocation after setting the Rust ivars.
+                unsafe { objc2::msg_send![super(delegate), init] }
+            });
             center.setDelegate(Some(ProtocolObject::from_ref(&**delegate)));
         });
     }

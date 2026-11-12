@@ -98,7 +98,11 @@ export default function App() {
       onClipboardPauseChanged((paused) => { if (mounted) setClipboardPaused(paused) }),
       onClipboardSkipped((message) => notify('剪切板', message)),
       onClipboardSaveFailed((message) => { if (mounted) notify('剪切板保存失败', message) }),
-      onNavigate((next) => setView((['projects', 'services', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'projects') as ViewId)),
+      onNavigate((next) => {
+        if (!mounted) return
+        setView((['projects', 'services', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'projects') as ViewId)
+        setQuickOpen(false)
+      }),
       // 菜单栏“退出”在有托管服务时打开确认弹窗。
       onQuitRequested(() => setQuitOpen(true)),
     ]

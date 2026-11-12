@@ -23,6 +23,11 @@ try {
   await page.route('https://dockyard.test/**', serve)
   const mockNative = (initial) => {
     let callbackId = 0
+    const callbacks = new Map()
+    const subscriptions = new Map()
+    let requestedView = sessionStorage.getItem('requested-view')
+    const deferNavigation = sessionStorage.getItem('defer-navigation') === 'true'
+    let finishNavigation
     let items = initial
     let nextId = items.length
     const openRequests = []
@@ -39,11 +44,11 @@ try {
     let permission = "notDetermined"
     const tests = []
     const nextAt = Date.parse('2026-10-30T09:00:00+08:00') / 1000
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener(_event, id) { subscriptions.delete(id) } }
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' } },
-      transformCallback() { return ++callbackId },
-      unregisterCallback() {},
+      transformCallback(callback) { const id = ++callbackId; callbacks.set(id, callback); return id },
+      unregisterCallback(id) { callbacks.delete(id) },
       async invoke(command, args) {
         switch (command) {
           case 'get_bootstrap': return { projects: [project], scanRoots: [], dataDir: '/test' }
@@ -52,8 +57,14 @@ try {
           case 'get_clipboard_paused': return false
           case 'get_theme': return 'dark'
           case 'set_theme': return args.theme
-          case 'plugin:event|listen': return ++callbackId
-          case 'plugin:event|unlisten': return
+          case 'plugin:event|listen': {
+            const id = ++callbackId
+            subscriptions.set(id, args)
+            return id
+          }
+          case 'plugin:event|unlisten': subscriptions.delete(args.eventId); return
+          case 'get_requested_main_view':
+            return deferNavigation ? new Promise((resolve) => { finishNavigation = resolve }) : requestedView
           case 'get_project_scripts':
           case 'get_project_logs': return []
           case 'scan_services': return { services: [service], warnings: [] }
@@ -84,10 +95,28 @@ try {
       },
     }
     window.reminderTest = () => ({ items, tests, openRequests })
+    window.testNavigation = {
+      listening() { return [...subscriptions.values()].some(({ event }) => event === 'navigate-to') },
+      finish(view) { finishNavigation(view) },
+      pending() { return Boolean(finishNavigation) },
+      emit(view) {
+        requestedView = view
+        for (const [id, subscription] of subscriptions) {
+          if (subscription.event === 'navigate-to') {
+            callbacks.get(subscription.handler)?.({ event: 'navigate-to', id, payload: view })
+          }
+        }
+      },
+    }
   }
   await page.addInitScript(mockNative, [])
 
   await page.goto('https://dockyard.test/')
+  // A native click while already running switches the active page.
+  await page.waitForFunction(() => window.testNavigation.listening())
+  await page.evaluate(() => window.testNavigation.emit('reminders'))
+  await page.getByRole('heading', { name: '通知提醒', exact: true }).waitFor()
+  await page.getByRole('button', { name: '项目管理', exact: true }).click()
   const projectCard = page.locator('.projects-view .project-row').first()
   await projectCard.click({ position: { x: 160, y: 54 } })
   await page.locator('.projects-view .project-detail').waitFor()
@@ -200,8 +229,25 @@ try {
   assert.equal(await panel.locator('.panel-reminder-card').count(), 1)
   await panel.getByRole('button', { name: '测试 分钟测试' }).click()
   assert.equal(await panel.evaluate(() => window.reminderTest().tests[0].id), '2')
-  await panel.getByTitle(longDescription, { exact: true }).click({ force: true })
-  assert.deepEqual(await panel.evaluate(() => window.reminderTest().openRequests), ['reminders'])
+  const panelMenu = () => panel.getByRole('button', { name: '分钟测试 更多操作' }).click()
+  const panelCard = panel.locator('.panel-reminder-card')
+  await panelMenu()
+  await panel.getByRole('menuitem', { name: '暂停提醒' }).click()
+  await panelCard.getByText(/已暂停/).waitFor()
+  await panelMenu()
+  await panel.getByRole('menuitem', { name: '恢复提醒' }).click()
+  await panelCard.getByText(/10月30日/).waitFor()
+
+  await panelMenu()
+  await panel.getByRole('menuitem', { name: '删除提醒' }).click()
+  const confirmPanelDelete = panel.getByRole('alertdialog', { name: '删除提醒？' })
+  await confirmPanelDelete.getByRole('button', { name: '取消' }).click()
+  assert.equal(await panelCard.count(), 1)
+  await panelMenu()
+  await panel.getByRole('menuitem', { name: '删除提醒' }).click()
+  await confirmPanelDelete.getByRole('button', { name: '删除提醒' }).click()
+  await panel.getByText('没有匹配的提醒', { exact: true }).waitFor()
+  assert.deepEqual(await panel.evaluate(() => window.reminderTest().openRequests), [])
   await panel.close()
 
   for (const title of ['核对月报', '分钟测试']) {
@@ -211,6 +257,21 @@ try {
     await cards.filter({ hasText: title }).waitFor({ state: 'detached' })
   }
   await page.getByText('还没有提醒事项', { exact: true }).waitFor()
+  // A request made before listeners exist survives cold webview startup.
+  await page.evaluate(() => sessionStorage.setItem('requested-view', 'reminders'))
+  await page.reload()
+  await page.getByRole('heading', { name: '通知提醒', exact: true }).waitFor()
+
+  // A newer live click wins over an older in-flight startup response.
+  await page.evaluate(() => sessionStorage.setItem('defer-navigation', 'true'))
+  await page.reload()
+  await page.waitForFunction(() => window.testNavigation.pending())
+  await page.evaluate(() => {
+    window.testNavigation.emit('services')
+    window.testNavigation.finish('reminders')
+  })
+  await page.getByRole('heading', { name: '本地服务', exact: true }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: '通知提醒', exact: true }).count(), 0)
   assert.deepEqual(errors, [])
   console.log('提醒页面通过：双列、单行中间省略、图标和分段按钮、右侧编辑、项目与服务整卡点击、独立操作按钮、菜单栏通知、排程与浅深主题。')
 } finally {

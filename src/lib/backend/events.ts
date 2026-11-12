@@ -52,6 +52,16 @@ export function onQuitRequested(callback: () => void) {
   return listen('quit-requested', callback)
 }
 
-export function onNavigate(callback: (view: string) => void) {
-  return listen<string>('navigate-to', (event) => callback(event.payload))
+export async function onNavigate(callback: (view: string) => void) {
+  let received = false
+  let active = true
+  const unlisten = await listen<string>('navigate-to', ({ payload }) => {
+    received = true
+    if (active) callback(payload)
+  })
+  // Recover requests that arrived before the webview subscribed; newer live events win.
+  void invoke<string | null>('get_requested_main_view').then((view) => {
+    if (active && !received && view) callback(view)
+  }).catch((error) => console.error('读取主窗口打开位置失败', error))
+  return () => { active = false; unlisten() }
 }

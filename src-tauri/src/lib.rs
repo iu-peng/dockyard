@@ -520,13 +520,25 @@ fn restore_project(app: AppHandle, id: String) -> Result<Vec<ProjectDto>, String
     project_dtos(&app)
 }
 
+#[derive(Default)]
+struct RequestedMainView(Mutex<Option<String>>);
+
+#[tauri::command]
+fn get_requested_main_view(state: tauri::State<'_, RequestedMainView>) -> Option<String> {
+    state.0.lock().unwrap().clone()
+}
+
 #[tauri::command]
 fn show_main_window(app: AppHandle, view: Option<String>) -> Result<(), String> {
+    let view = view.unwrap_or_else(|| "projects".into());
+    // The webview can still be starting when macOS opens a delivered notification.
+    *app.state::<RequestedMainView>().0.lock().unwrap() = Some(view.clone());
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.set_focus();
+        let _ = app.emit_to("main", "navigate-to", view);
+        window.show().map_err(|error| error.to_string())?;
+        window.unminimize().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
     }
-    let _ = app.emit("navigate-to", view.unwrap_or_else(|| "projects".to_string()));
     Ok(())
 }
 
@@ -634,7 +646,8 @@ fn configure_db(conn: &Connection) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .manage(RequestedMainView::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app
@@ -758,11 +771,7 @@ pub fn run() {
                         toggle_quick_window(app);
                     },
                     "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                        let _ = app.emit("navigate-to", "projects".to_string());
+                        let _ = show_main_window(app.clone(), None);
                     }
                     "reminders" => {
                         let _ = show_main_window(app.clone(), Some("reminders".into()));
@@ -783,8 +792,10 @@ pub fn run() {
                 })
                 .build(app)?;
             panel::start_monitoring(app.handle().clone())?;
-            reminders::init_notifications();
             reminders::start(app.handle().clone());
+            if let Some(view) = get_requested_main_view(app.state::<RequestedMainView>()) {
+                show_main_window(app.handle().clone(), Some(view))?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -829,6 +840,7 @@ pub fn run() {
             delete_ignored_project,
             restore_project,
             show_main_window,
+            get_requested_main_view,
             hide_quick_window,
             open_data_dir,
             copy_text,
@@ -851,16 +863,20 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building Dockyard")
-        .run(|app, event| {
-            // 启动后仅驻留菜单栏；点击 Dock 图标时没有可见窗口，按系统惯例打开主窗口。
-            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+        .expect("error while building Dockyard");
+
+    // macOS may deliver the click during launch, before Tauri creates the main webview.
+    #[cfg(target_os = "macos")]
+    reminders::init_notifications(app.handle().clone());
+    app.run(|app, event| {
+        // 启动后仅驻留菜单栏；点击 Dock 图标时没有可见窗口，按系统惯例打开主窗口。
+        if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
             }
-        });
+        }
+    });
 }
 
 #[cfg(test)]

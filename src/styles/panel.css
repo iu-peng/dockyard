@@ -25,7 +25,7 @@
 .quick-panel-footer button {  display: flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary); padding: 0; font-size: 9.5px;  }
 .quick-panel-footer span {  flex: 1; text-align: center; color: var(--muted); font-size: 9px;  }
 .quit-screen {  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg); color: var(--text);  }
-.quit-screen > .brand-mark {  width: 48px; height: 48px; border-radius: 12px; margin-bottom: 24px;  }
+.quit-screen > .brand-mark {  width: 48px; height: 48px; margin-bottom: 24px;  }
 .quit-screen h1 {  margin: 3px 0 10px; font-size: 25px;  }
 .quit-screen p {  color: var(--muted); font-size: 11px; margin: 0 0 22px;  }
 .quit-summary {  display: flex; gap: 10px; color: var(--text-secondary);  }

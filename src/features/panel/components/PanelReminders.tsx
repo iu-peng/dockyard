@@ -1,20 +1,24 @@
 import { useState } from 'react'
-import { Bell, BellRing } from 'lucide-react'
-import { EmptyState } from '../../../components/ui'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Bell, BellRing, MoreHorizontal, Pause, Play, Trash2 } from 'lucide-react'
+import { ConfirmDialog, EmptyState } from '../../../components/ui'
 import { isTauri } from '../../../lib/backend'
 import { describeSchedule, formatTime, reminders } from '../../reminders/reminders'
 import type { Reminder } from '../../reminders/reminders'
 import type { Notify } from '../../../types'
 
-export function PanelReminders({ items, loading, error, query, onOpen, onFlash }: {
+export function PanelReminders({ items, loading, error, busy, update, query, onOpen, onFlash }: {
   items: Reminder[]
   loading: boolean
   error: string
+  busy: boolean
+  update: (action: () => Promise<Reminder[]>) => Promise<void>
   query: string
   onOpen: () => void
   onFlash: Notify
 }) {
   const [testing, setTesting] = useState<string>()
+  const [deleting, setDeleting] = useState<Reminder>()
   const keyword = query.trim().toLowerCase()
   const visible = items.filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(keyword))
 
@@ -51,14 +55,40 @@ export function PanelReminders({ items, loading, error, query, onOpen, onFlash }
                 <span className="panel-project-path" title={detail}>{detail}</span>
               </button>
               <div className="panel-project-actions">
-                <div className="run-command-control" data-state="run">
-                  <button type="button" className="run-control-main" aria-label={`测试 ${item.title}`} disabled={testing !== undefined}
-                    onClick={() => void test(item)}><BellRing size={12} />{testing === item.id ? '测试中…' : '测试'}</button>
+                <div className="run-command-control" data-state="run" role="group" aria-label={`${item.title} 操作`}>
+                  <button type="button" className="run-control-main" aria-label={`测试 ${item.title}`} disabled={busy || testing !== undefined}
+                    onClick={() => void test(item)}><BellRing size={12} /><span>{testing === item.id ? '测试中…' : '测试'}</span></button>
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <button type="button" className="run-command-picker" aria-label={`${item.title} 更多操作`}
+                        disabled={busy || testing !== undefined}><MoreHorizontal size={14} /></button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content className="dropdown-content" align="end" sideOffset={5}>
+                        {(!item.enabled || item.nextAt !== null) && <>
+                          <DropdownMenu.Item onSelect={() =>
+                            void update(() => reminders.save(item.id, { ...item, enabled: !item.enabled }))
+                              .catch((failure) => onFlash('无法更改提醒状态', String(failure)))}>
+                            {item.enabled ? <Pause size={14} /> : <Play size={14} />}
+                            {item.enabled ? '暂停提醒' : '恢复提醒'}
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Separator />
+                        </>}
+                        <DropdownMenu.Item className="danger-item" onSelect={() => setDeleting(item)}>
+                          <Trash2 size={14} />删除提醒
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
                 </div>
               </div>
             </article>
           )
         })}
+      {deleting && <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(undefined) }}
+        title="删除提醒？" description={`删除后将不再提醒「${deleting.title}」。`} confirmLabel="删除提醒"
+        onConfirm={() => void update(() => reminders.remove(deleting.id))
+          .catch((failure) => onFlash('无法删除提醒', String(failure)))} />}
     </div>
   )
 }

@@ -82,9 +82,9 @@ fn wake_scheduler(app: &AppHandle) {
 }
 
 
-pub(crate) fn init_notifications() {
-    #[cfg(target_os = "macos")]
-    notification::init();
+#[cfg(target_os = "macos")]
+pub(crate) fn init_notifications(app: AppHandle) {
+    notification::init(app);
 }
 
 pub(crate) fn init(conn: &Connection) -> Result<(), String> {
