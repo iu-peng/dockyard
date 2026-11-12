@@ -5,9 +5,9 @@ import { Button, Modal, ToastStack } from '../components/ui'
 import { initialClipboard, initialMemos, initialProjects } from '../data/seed'
 import { useToasts } from '../hooks/useToasts'
 import {
-  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardSkipped,
-  onClipboardUpdated, onNavigate, onProcessLog, onProcessState, onProjectsUpdated,
-  onProjectsScanFailed, onQuitRequested,
+  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardSaveFailed,
+  onClipboardSkipped, onClipboardUpdated, onNavigate, onProcessLog, onProcessState,
+  onProjectsUpdated, onProjectsScanFailed, onQuitRequested,
 } from '../lib/backend'
 import type { IgnoredProject, ProjectLog } from '../lib/backend'
 import type { ViewId } from '../types'
@@ -97,7 +97,8 @@ export default function App() {
       onClipboardUpdated((items) => { if (mounted) setClipboardItems(items) }),
       onClipboardPauseChanged((paused) => { if (mounted) setClipboardPaused(paused) }),
       onClipboardSkipped((message) => notify('剪切板', message)),
-      onNavigate((next) => setView((['projects', 'services', 'clipboard', 'memos', 'settings'].includes(next) ? next : 'projects') as ViewId)),
+      onClipboardSaveFailed((message) => { if (mounted) notify('剪切板保存失败', message) }),
+      onNavigate((next) => setView((['projects', 'services', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'projects') as ViewId)),
       // 菜单栏“退出”在有托管服务时打开确认弹窗。
       onQuitRequested(() => setQuitOpen(true)),
     ]
@@ -194,7 +195,7 @@ export default function App() {
         <TitleBar
           quickOpen={quickOpen}
           onToggleQuickPanel={() => setQuickOpen((open) => !open)}
-          onNotify={() => notify('通知说明', '运行状态系统通知尚未接入，项目状态和日志可在工作区查看。')}
+          onNotify={() => changeView('reminders')}
           onDragError={(message) => notify('窗口拖动失败', message)}
         />
         <div className="app-body">

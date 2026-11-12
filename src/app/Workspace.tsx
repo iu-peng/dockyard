@@ -3,6 +3,7 @@ import ClipboardPage from '../features/clipboard/ClipboardPage'
 import MemosPage from '../features/memos/MemosPage'
 import ProjectsPage from '../features/projects/ProjectsPage'
 import ServicesPage from '../features/services/ServicesPage'
+import RemindersPage from '../features/reminders/RemindersPage'
 import SettingsPage from '../features/settings/SettingsPage'
 import type { AppBackend, ProjectLog } from '../lib/backend'
 import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../types'
@@ -65,6 +66,7 @@ export function Workspace(props: WorkspaceProps) {
       />
     )
   }
+  if (view === 'reminders') return <RemindersPage notify={notify} />
   if (view === 'memos') {
     return <MemosPage memos={memos} setMemos={setMemos} notify={notify} backend={backend} />
   }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import {
-  Clipboard, ExternalLink, FolderKanban, LogOut, Network, NotebookPen, RefreshCw, Search, Settings,
+  Bell, Clipboard, ExternalLink, FolderKanban, LogOut, Network, RefreshCw, Search, Settings,
 } from 'lucide-react'
 import { BrandMark } from '../../components/layout/BrandMark'
 import { Button, IconButton } from '../../components/ui'
@@ -13,10 +13,12 @@ import {
 } from '../../lib/backend'
 import type { ClipboardItem, Project, QuickCommand, ViewId } from '../../types'
 import ClipboardPage from '../clipboard/ClipboardPage'
+import { useReminders } from '../reminders/hooks/useReminders'
+import { PanelReminders } from './components/PanelReminders'
 import { PanelProjects } from './components/PanelProjects'
 import { PanelServices } from './components/PanelServices'
 
-type PanelTab = 'projects' | 'services' | 'clipboard'
+type PanelTab = 'projects' | 'services' | 'clipboard' | 'reminders'
 
 /** 菜单栏悬浮面板：项目、服务与剪切板的快速入口。 */
 export default function QuickPanelApp() {
@@ -24,6 +26,7 @@ export default function QuickPanelApp() {
   const [clipboard, setClipboard] = useState<ClipboardItem[]>(isTauri ? [] : initialClipboard)
   const [paused, setPaused] = useState(false)
   const [tab, setTab] = useState<PanelTab>('projects')
+  const reminderList = useReminders(tab === 'reminders')
   const [query, setQuery] = useState('')
   const [confirmQuit, setConfirmQuit] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -31,10 +34,21 @@ export default function QuickPanelApp() {
   const [loading, setLoading] = useState(false)
   const [serviceRefresh, setServiceRefresh] = useState(0)
   const [serviceSpinning, setServiceSpinning] = useState(false)
+  // 服务 tab 的最近一次成功扫描时间，由 PanelServices 上报。
+  const [serviceScanTime, setServiceScanTime] = useState<Date | null>(null)
+  const feedbackTimer = useRef<number | undefined>(undefined)
+  const spinTimer = useRef<number | undefined>(undefined)
 
   const flash = useCallback((message: string, description?: string) => {
     setFeedback(description ? `${message} · ${description}` : message)
-    window.setTimeout(() => setFeedback(''), 3200)
+    // 先清掉上一个 timer，连续提示时不会被旧 timer 提前清空。
+    window.clearTimeout(feedbackTimer.current)
+    feedbackTimer.current = window.setTimeout(() => setFeedback(''), 3200)
+  }, [])
+
+  useEffect(() => () => {
+    window.clearTimeout(feedbackTimer.current)
+    window.clearTimeout(spinTimer.current)
   }, [])
 
   const load = useCallback(async () => {
@@ -118,18 +132,22 @@ export default function QuickPanelApp() {
     finally { setLoading(false) }
   }
 
-  const refreshServices = () => {
+  const refreshServices = useCallback(() => {
     setServiceSpinning(true)
     setServiceRefresh((value) => value + 1)
-    window.setTimeout(() => setServiceSpinning(false), 900)
-  }
+    window.clearTimeout(spinTimer.current)
+    spinTimer.current = window.setTimeout(() => setServiceSpinning(false), 900)
+  }, [])
 
   const quit = async (mode: 'stopped' | 'left') => {
     try { if (isTauri) await backend.quit(mode); else setConfirmQuit(false) }
     catch (error) { flash('退出失败', String(error)) }
   }
 
-  const running = projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+  const running = useMemo(
+    () => projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status)),
+    [projects],
+  )
   // 没有托管服务时退出不需要选择；只有需要决定“停止还是保留”时才确认。
   const requestQuit = () => {
     if (running.length > 0) { setConfirmQuit(true); return }
@@ -140,9 +158,21 @@ export default function QuickPanelApp() {
     if (!keyword) return projects
     return projects.filter((project) => `${project.name} ${project.path}`.toLowerCase().includes(keyword))
   }, [projects, query])
-  const filteredClipboard = clipboard.filter((item) => `${item.content} ${item.path ?? ''} ${item.source}`.toLowerCase().includes(query.toLowerCase()))
+  const filteredClipboard = useMemo(
+    () => clipboard.filter((item) => `${item.content} ${item.path ?? ''} ${item.source}`.toLowerCase().includes(query.toLowerCase())),
+    [clipboard, query],
+  )
 
-  const searchPlaceholder = tab === 'projects' ? '搜索项目、路径…' : tab === 'clipboard' ? '搜索剪切板内容…' : '搜索服务、端口…'
+  const search = {
+    projects: ['搜索项目', '搜索项目、路径…'],
+    services: ['搜索服务', '搜索服务、端口…'],
+    clipboard: ['搜索剪切板', '搜索剪切板内容…'],
+    reminders: ['搜索提醒', '搜索提醒标题或描述…'],
+  }[tab]
+  // 服务 tab 底部改为展示最近一次成功扫描时间。
+  const serviceScanText = serviceScanTime
+    ? `上次扫描 ${serviceScanTime.toLocaleTimeString('zh-CN', { hour12: false })}`
+    : '正在读取本机服务…'
 
   return (
     <div className="panel-root workspace-panel">
@@ -158,7 +188,8 @@ export default function QuickPanelApp() {
         <button className={cn(tab === 'projects' && 'active')} onClick={() => { setTab('projects'); setQuery('') }}><FolderKanban size={13} />项目<span>{projects.length}</span></button>
         <button className={cn(tab === 'services' && 'active')} onClick={() => { setTab('services'); setQuery('') }}><Network size={13} />服务</button>
         <button className={cn(tab === 'clipboard' && 'active')} onClick={() => { setTab('clipboard'); setQuery('') }}><Clipboard size={13} />剪切板<span>{clipboard.length}</span></button>
-        <button title="在主窗口打开备忘录" onClick={() => void openMain('memos')}><NotebookPen size={13} />备忘录</button>
+        <button className={cn(tab === 'reminders' && 'active')} aria-pressed={tab === 'reminders'}
+          onClick={() => { setTab('reminders'); setQuery('') }}><Bell size={13} />通知</button>
       </nav>
       {confirmQuit ? (
         <div className="panel-quit-confirm" role="alertdialog" aria-labelledby="panel-quit-title" aria-describedby="panel-quit-description">
@@ -176,18 +207,18 @@ export default function QuickPanelApp() {
             <div className="search-field">
               <Search size={13} />
               <input
-                aria-label={tab === 'projects' ? '搜索项目' : tab === 'services' ? '搜索服务' : '搜索剪切板'}
-                placeholder={searchPlaceholder}
+                aria-label={search[0]}
+                placeholder={search[1]}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            {(tab === 'projects' || tab === 'services') && (
+            {tab !== 'clipboard' && (
               <IconButton
-                label={tab === 'projects' ? '重新扫描项目' : '刷新服务列表'}
-                onClick={() => tab === 'projects' ? void scan() : refreshServices()}
+                label={tab === 'projects' ? '重新扫描项目' : tab === 'services' ? '刷新服务列表' : '刷新提醒列表'}
+                onClick={() => tab === 'projects' ? void scan() : tab === 'services' ? refreshServices() : isTauri && void reminderList.refresh()}
               >
-                <RefreshCw size={14} className={(tab === 'projects' ? loading : serviceSpinning) ? 'spin' : ''} />
+                <RefreshCw size={14} className={(tab === 'projects' ? loading : tab === 'services' ? serviceSpinning : reminderList.loading) ? 'spin' : ''} />
               </IconButton>
             )}
           </div>
@@ -203,7 +234,9 @@ export default function QuickPanelApp() {
               onFlash={flash}
             />
           )}
-          {tab === 'services' && <PanelServices query={query} refreshSignal={serviceRefresh} onFlash={flash} />}
+          {tab === 'services' && <PanelServices query={query} refreshSignal={serviceRefresh} onFlash={flash} onLastScanChange={setServiceScanTime} />}
+          {tab === 'reminders' && <PanelReminders {...reminderList} query={query}
+            onOpen={() => void openMain('reminders')} onFlash={flash} />}
           {tab === 'clipboard' && (
             <div className="panel-clipboard-workspace">
               <ClipboardPage
@@ -219,7 +252,7 @@ export default function QuickPanelApp() {
         </>
       )}
       <footer className="panel-footer">
-        <span>{paused ? '剪切板已暂停' : '数据仅保存在此 Mac'}</span>
+        <span>{tab === 'services' ? serviceScanText : tab === 'clipboard' && paused ? '剪切板已暂停' : '数据仅保存在此 Mac'}</span>
         <span>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色外观' : '深色外观'}</span>
       </footer>
       {feedback && <div className="panel-feedback" role="status">{feedback}</div>}

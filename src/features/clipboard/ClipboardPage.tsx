@@ -72,13 +72,17 @@ export default function ClipboardPage({ items, setItems, paused, setPaused, noti
         </div>
       )}
       <div className="clipboard-scroll">
-        <div className="clipboard-section-heading">
-          <div><Pin size={14} /><h2>已固定</h2><span>{pinned.length}/5</span></div>
-          <p>常用内容，不被最近记录挤掉</p>
-        </div>
-        <div className="clipboard-list pinned-list">
-          {pinned.length ? pinned.map(renderItem) : <div className="small-empty">在任意记录上点击固定图标，让它留在这里。</div>}
-        </div>
+        {pinned.length > 0 && (
+          <>
+            <div className="clipboard-section-heading">
+              <div><Pin size={14} /><h2>已固定</h2><span>{pinned.length}/5</span></div>
+              <p>常用内容，不被最近记录挤掉</p>
+            </div>
+            <div className="clipboard-list pinned-list">
+              {pinned.map(renderItem)}
+            </div>
+          </>
+        )}
         <div className="clipboard-section-heading recent-heading">
           <div><Clock3 size={14} /><h2>最近记录</h2><span>{recent.length}/10</span></div>
           <p>重复内容只保留最新的一次</p>

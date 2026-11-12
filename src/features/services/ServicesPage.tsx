@@ -3,6 +3,7 @@ import * as Tabs from '@radix-ui/react-tabs'
 import { CircleAlert, FolderOpen, Network, RefreshCw, Search, X } from 'lucide-react'
 import { Button, EmptyState, Modal } from '../../components/ui'
 import { backend } from '../../lib/backend'
+import { isWorkspaceBackgroundClick } from '../../lib/desktopInteractions'
 import type { Notify } from '../../types'
 import { ServiceCard } from './components/ServiceCard'
 import { ServiceDetail } from './components/ServiceDetail'
@@ -120,7 +121,8 @@ export default function ServicesPage({ notify }: { notify: Notify }) {
   }
 
   return (
-    <section className="view services-view">
+    <section className="view services-view detail-overlay-view"
+      onClick={(event) => { if (selected && isWorkspaceBackgroundClick(event)) setSelectedId(null) }}>
       <header className="view-header">
         <div><h1>本地服务</h1></div>
         <div className="header-actions">
@@ -217,20 +219,20 @@ export default function ServicesPage({ notify }: { notify: Notify }) {
               <span title="只展示真实监听服务，以及本会话停止监听后仍存活的已确认启动器。">{monitor.foreground ? '前台每 3 秒刷新' : '后台每 10 秒刷新'}</span>
             </footer>
           </div>
-          {selected && (
-            <ServiceDetail
-              service={selected}
-              known={known}
-              stopDisabled={stopDisabled(selected)}
-              stopLabel={stopLabel(selected)}
-              onClose={() => setSelectedId(null)}
-              onStop={(service, scope) => requestStop(service, scope)}
-              onCopy={copy}
-              onOpenDirectory={openDirectory}
-              onOpenUrl={(url) => void action('无法打开浏览器', () => backend.openUrl(url))}
-            />
-          )}
         </div>
+      )}
+      {selected && (
+        <ServiceDetail
+          service={selected}
+          known={known}
+          stopDisabled={stopDisabled(selected)}
+          stopLabel={stopLabel(selected)}
+          onClose={() => setSelectedId(null)}
+          onStop={(service, scope) => requestStop(service, scope)}
+          onCopy={copy}
+          onOpenDirectory={openDirectory}
+          onOpenUrl={(url) => void action('无法打开浏览器', () => backend.openUrl(url))}
+        />
       )}
       <Modal
         open={confirmation !== null}

@@ -15,7 +15,12 @@ export function useProjectFilter(projects: Project[]) {
       || (filter === 'ready' && project.runnable)
       || (filter === 'attention' && !project.runnable)
     return matchesQuery && matchesFilter
-  }), [projects, query, filter]).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  }).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))), [projects, query, filter])
+
+  const { pinnedProjects, unpinnedProjects } = useMemo(() => ({
+    pinnedProjects: visibleProjects.filter((project) => project.pinned),
+    unpinnedProjects: visibleProjects.filter((project) => !project.pinned),
+  }), [visibleProjects])
 
   return {
     query,
@@ -23,7 +28,7 @@ export function useProjectFilter(projects: Project[]) {
     filter,
     setFilter,
     visibleProjects,
-    pinnedProjects: visibleProjects.filter((project) => project.pinned),
-    unpinnedProjects: visibleProjects.filter((project) => !project.pinned),
+    pinnedProjects,
+    unpinnedProjects,
   }
 }

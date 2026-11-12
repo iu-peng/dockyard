@@ -4,6 +4,7 @@ export { clipImageSrc, fromWire } from './clipboard'
 export {
   bootstrapNative,
   onClipboardPauseChanged,
+  onClipboardSaveFailed,
   onClipboardSkipped,
   onClipboardUpdated,
   onNavigate,

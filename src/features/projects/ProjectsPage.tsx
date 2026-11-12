@@ -1,7 +1,8 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, FileCode2, FolderOpen, Pin, Plus, RefreshCw, Search } from 'lucide-react'
 import { Button, ConfirmDialog } from '../../components/ui'
+import { isWorkspaceBackgroundClick } from '../../lib/desktopInteractions'
 import type { AppBackend, ProjectLog } from '../../lib/backend'
 import type { Notify, Project, QuickCommand } from '../../types'
 import { ProjectCard } from './components/ProjectCard'
@@ -46,7 +47,8 @@ export default function ProjectsPage({
   const visibleLogs = backend && selected ? (nativeLogs[selected.id] ?? []) : logs
   const { viewerRef, scrollTo, handleScroll } = useLogScroll(visibleLogs, logsOpen)
 
-  const cardProps = {
+  // 回调引用保持稳定，配合 memo 化的 ProjectCard，单条日志/单个项目状态变化时不再整列表重渲染。
+  const cardProps = useMemo(() => ({
     selected: false,
     onSelect: selectProject,
     onRunDev: (project: Project) => void runProject(project),
@@ -60,10 +62,11 @@ export default function ProjectsPage({
     onCopyPath: (project: Project) => void copyPath(project),
     onRemove: (project: Project) => { setSelectedId(project.id); setRemoveOpen(true) },
     onOpenTarget: (project: Project, target: string) => void openTarget(project, target),
-  }
+  }), [selectProject, runProject, runQuick, stopProject, openCommand, togglePin, openRename, restartProject, copyPath, openTarget, setSelectedId, setRemoveOpen])
 
   return (
-    <section className="view projects-view">
+    <section className="view projects-view detail-overlay-view"
+      onClick={(event) => { if (selected && isWorkspaceBackgroundClick(event)) setSelectedId(null) }}>
       <header className="view-header">
         <div><span className="eyebrow">DEVELOPER WORKSPACE</span><h1>项目管理</h1><p>分散的目录，一个清晰的起点。</p></div>
         <div className="header-actions">
@@ -112,27 +115,27 @@ export default function ProjectsPage({
           </div>
           <footer className="project-list-footer"><span><span className="online-dot" />索引已更新</span><span>最后扫描：今天 14:40</span></footer>
         </div>
-
-        {selected && (
-          <ProjectDetail
-            project={selected}
-            backend={backend}
-            logs={visibleLogs}
-            notify={notify}
-            setProjects={setProjects}
-            onClose={() => setSelectedId(null)}
-            onRun={(project) => void runProject(project)}
-            onRunQuick={(project, command) => void runQuick(project, command)}
-            onStop={(project) => void stopProject(project)}
-            onRestart={(project) => void restartProject(project)}
-            onRename={openRename}
-            onEditCommand={openCommand}
-            onCopyPath={(project) => void copyPath(project)}
-            onClearLogs={clearLogs}
-            onExpandLogs={() => setLogsOpen(true)}
-          />
-        )}
       </div>
+
+      {selected && (
+        <ProjectDetail
+          project={selected}
+          backend={backend}
+          logs={visibleLogs}
+          notify={notify}
+          setProjects={setProjects}
+          onClose={() => setSelectedId(null)}
+          onRun={(project) => void runProject(project)}
+          onRunQuick={(project, command) => void runQuick(project, command)}
+          onStop={(project) => void stopProject(project)}
+          onRestart={(project) => void restartProject(project)}
+          onRename={openRename}
+          onEditCommand={openCommand}
+          onCopyPath={(project) => void copyPath(project)}
+          onClearLogs={clearLogs}
+          onExpandLogs={() => setLogsOpen(true)}
+        />
+      )}
 
       <ProjectCommandDialog
         open={commandOpen}

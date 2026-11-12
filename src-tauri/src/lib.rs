@@ -7,6 +7,7 @@ mod process;
 mod project_commands;
 mod preview;
 mod scanner;
+mod reminders;
 mod services;
 
 use models::{BootstrapDto, ClipboardItemDto, IgnoredProjectDto, ProjectDto};
@@ -617,6 +618,20 @@ fn copy_text(text: String) -> Result<(), String> {
     else { Err("复制失败".to_string()) }
 }
 
+/// 统一配置 SQLite 连接：WAL 降低读写互斥，busy_timeout 让主连接、
+/// 启动扫描连接与剪贴板 watcher 的并发写不再立即报 SQLITE_BUSY，
+/// foreign_keys 让 project_commands → projects 的外键约束真正生效。
+/// journal_mode 是数据库级持久设置，其余 PRAGMA 对每条连接都需要执行。
+fn configure_db(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA foreign_keys = ON;",
+    )
+    .map_err(|error| format!("无法配置数据库连接：{error}"))?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -633,7 +648,10 @@ pub fn run() {
             let db_path = data_dir.join("dockyard.db");
             let conn = Connection::open(&db_path)
                 .map_err(|error| format!("无法打开数据库 {}：{error}", db_path.display()))?;
+            configure_db(&conn)?;
             db::init_schema(&conn)?;
+            reminders::init(&conn)?;
+            app.manage(reminders::AlertState::default());
             let saved_theme = db::get_setting(&conn, "theme")?
                 .filter(|value| ["light", "dark", "system"].contains(&value.as_str()));
             let theme_script = format!("window.__DOCKYARD_THEME__ = {};", serde_json::to_string(&saved_theme)?);
@@ -643,6 +661,7 @@ pub fn run() {
             let paused_flag = Arc::new(AtomicBool::new(paused));
             let conn_for_scan = Connection::open(&db_path)
                 .map_err(|error| format!("无法初始化扫描连接：{error}"))?;
+            configure_db(&conn_for_scan)?;
             let clipboard_state = clipboard::ClipboardState {
                 paused: paused_flag.clone(),
                 db_path: db_path.clone(),
@@ -700,10 +719,12 @@ pub fn run() {
             // 右键菜单保留主窗口与退出；左键点击弹出悬浮面板。
             let show_item = tauri::menu::MenuItemBuilder::with_id("show", "打开主窗口").build(app)?;
             let panel_item = tauri::menu::MenuItemBuilder::with_id("panel", "打开快捷面板").build(app)?;
+            let reminders_item = tauri::menu::MenuItemBuilder::with_id("reminders", "通知提醒").build(app)?;
             let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "退出 Dockyard").build(app)?;
             let menu = tauri::menu::MenuBuilder::new(app)
                 .item(&panel_item)
                 .item(&show_item)
+                .item(&reminders_item)
                 .separator()
                 .item(&quit_item)
                 .build()?;
@@ -743,6 +764,9 @@ pub fn run() {
                         }
                         let _ = app.emit("navigate-to", "projects".to_string());
                     }
+                    "reminders" => {
+                        let _ = show_main_window(app.clone(), Some("reminders".into()));
+                    }
                     "quit" => {
                         let state = app.state::<AppState>();
                         if process::has_active_processes(&state.runtime) {
@@ -759,6 +783,8 @@ pub fn run() {
                 })
                 .build(app)?;
             panel::start_monitoring(app.handle().clone())?;
+            reminders::init_notifications();
+            reminders::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -807,6 +833,12 @@ pub fn run() {
             open_data_dir,
             copy_text,
             save_memo_markdown,
+            reminders::get_reminders,
+            reminders::preview_reminder,
+            reminders::save_reminder,
+            reminders::delete_reminder,
+            reminders::test_reminder,
+            reminders::reminder_notification_status,
         ])
         .on_window_event(|window, event| {
             if window.label() == "quick" && matches!(event, tauri::WindowEvent::Focused(false)) {

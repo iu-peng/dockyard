@@ -424,7 +424,7 @@ fn spawn_port_monitor<E: ProcessEvents>(emitter: E, runtime: Arc<RuntimeState>, 
                 }
                 previous = port;
             }
-            thread::sleep(Duration::from_secs(2));
+            thread::sleep(Duration::from_secs(5));
         }
     });
 }

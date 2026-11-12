@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, type CSSProperties, type ReactNode } from 'react'
 
 // ANSI 颜色走 CSS 变量，浅色主题自动切换到同色相的深色版本，保证在浅色日志底上可读。
 const colors = [
@@ -7,7 +7,8 @@ const colors = [
 ]
 
 /** Render ANSI SGR colors as React text, without interpreting log output as HTML. */
-export default function LogText({ text, tone }: { text: string; tone: string }) {
+// 高频日志场景下，只有新增行需要重新解析 ANSI，历史行用 memo 跳过。
+function LogTextInner({ text, tone }: { text: string; tone: string }) {
   const segments: ReactNode[] = []
   const sgr = /\u001b\[([0-9;]*)m/g
   let style: CSSProperties = {}
@@ -32,3 +33,6 @@ export default function LogText({ text, tone }: { text: string; tone: string }) 
     : /https?:\/\/|\b(ready|listening|compiled successfully)\b/i.test(plain) ? 'success' : tone
   return <span className={`log-text log-text-${semantic}`}>{segments}</span>
 }
+
+const LogText = memo(LogTextInner)
+export default LogText

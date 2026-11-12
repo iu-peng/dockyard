@@ -34,7 +34,6 @@
 .quit-actions {  flex-wrap: wrap;  }
 @media (max-width: 1180px) { 
   .app-body { grid-template-columns: 188px minmax(0, 1fr); }
-  .project-detail { position: absolute; right: 0; top: 0; bottom: 0; width: 340px; box-shadow: -18px 0 45px rgba(0,0,0,.22); }
   .project-browser { width: 100%; }
   .view-header { padding-left: 20px; padding-right: 20px; }
   .settings-section { grid-template-columns: 160px minmax(0, 1fr); }
@@ -200,3 +199,9 @@ input, textarea, [contenteditable="true"], [contenteditable=""], .log-viewer, .c
 .titlebar, .titlebar * {  -webkit-user-select:none; user-select:none;  }
 img, svg {  -webkit-user-drag:none;  }
 .panel-project-actions .run-command-control {  height:25px;  }
+
+.panel-reminder-card { position: relative; }
+.panel-reminder-card .panel-project-text { padding: 0; border: 0; text-align: left; background: transparent; }
+.panel-reminder-card .panel-project-text::after { content: ""; position: absolute; inset: 0; }
+.panel-reminder-card .panel-project-actions { position: relative; }
+.panel-reminder-description { color: var(--text-secondary); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

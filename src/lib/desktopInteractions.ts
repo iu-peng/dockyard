@@ -31,3 +31,8 @@ export function startTitlebarDrag(event: MouseEvent<HTMLElement>, onError: (mess
   event.preventDefault()
   if (isTauri) void getCurrentWindow().startDragging().catch((error) => onError(String(error)))
 }
+
+export function isWorkspaceBackgroundClick({ currentTarget, target, defaultPrevented }: MouseEvent<HTMLElement>) {
+  return !defaultPrevented && target instanceof Element && currentTarget.contains(target)
+    && !target.closest('.project-detail, .project-row, button, a, input, textarea, select, label, [contenteditable], [role="button"]')
+}

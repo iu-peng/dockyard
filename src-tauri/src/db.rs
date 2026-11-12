@@ -704,7 +704,7 @@ pub fn list_clipboard_items(conn: &Connection) -> Result<Vec<ClipboardItemDto>, 
         .prepare(
             "SELECT id, kind, content, source, time, pinned, meta, path, image_path,
                     dedup_key, created
-             FROM clipboard_items ORDER BY pinned DESC, CAST(created AS INTEGER) DESC",
+             FROM clipboard_items ORDER BY pinned DESC, created DESC",
         )
         .map_err(|error| db_error("读取剪切板记录失败", error))?;
     let rows = statement
@@ -729,26 +729,43 @@ pub fn get_clipboard_item(
     .map_err(|error| db_error("读取剪切板记录失败", error))
 }
 
+/// 固定区之外保留的最近记录条数。
+const CLIPBOARD_RECENT_LIMIT: usize = 10;
+
 fn prune_clipboard(conn: &Connection) -> Result<Vec<String>, String> {
-    let mut removed = Vec::new();
+    // created 是固定长度的毫秒时间戳字符串，字典序与数值序一致，直接排序可命中索引。
     let mut statement = conn
         .prepare(
-            "SELECT id, image_path FROM clipboard_items WHERE pinned = 0
-             ORDER BY CAST(created AS INTEGER) DESC",
+            "SELECT id, image_path FROM clipboard_items
+             WHERE pinned = 0 AND id NOT IN (
+                 SELECT id FROM clipboard_items WHERE pinned = 0
+                 ORDER BY created DESC LIMIT ?1
+             )",
         )
         .map_err(|error| db_error("整理剪切板记录失败", error))?;
     let rows = statement
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))
+        .query_map([CLIPBOARD_RECENT_LIMIT], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })
         .map_err(|error| db_error("整理剪切板记录失败", error))?;
-    let all = rows.collect::<Result<Vec<_>, _>>().map_err(|error| db_error("整理剪切板记录失败", error))?;
+    let expired = rows.collect::<Result<Vec<_>, _>>().map_err(|error| db_error("整理剪切板记录失败", error))?;
     drop(statement);
-    for (id, image) in all.into_iter().skip(10) {
-        if let Some(image) = image {
-            removed.push(image);
-        }
-        conn.execute("DELETE FROM clipboard_items WHERE id = ?1", [&id])
-            .map_err(|error| db_error("淘汰旧剪切板记录失败", error))?;
+    let mut removed = Vec::new();
+    if expired.is_empty() {
+        return Ok(removed);
     }
+    let ids: Vec<String> = expired.iter().map(|(id, _)| id.clone()).collect();
+    for (_, image) in &expired {
+        if let Some(image) = image {
+            removed.push(image.clone());
+        }
+    }
+    let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+    conn.execute(
+        &format!("DELETE FROM clipboard_items WHERE id IN ({placeholders})"),
+        rusqlite::params_from_iter(ids.iter()),
+    )
+    .map_err(|error| db_error("淘汰旧剪切板记录失败", error))?;
     Ok(removed)
 }
 

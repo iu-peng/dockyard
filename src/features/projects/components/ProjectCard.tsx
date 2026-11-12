@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Code2, Copy, Folder, FolderOpen, MoreHorizontal, Pencil, Pin, PinOff, RotateCw, SquareTerminal, Trash2,
@@ -26,15 +27,15 @@ export interface ProjectCardProps {
   onOpenTarget: (project: Project, target: string) => void
 }
 
-/** 项目列表卡片：名称、路径、状态点与操作按钮。 */
-export function ProjectCard({
+/** 项目列表卡片：名称、路径、状态点与操作按钮。memo 化配合父级稳定的回调，避免单卡状态变化触发整列表重渲染。 */
+export const ProjectCard = memo(function ProjectCard({
   project, selected, onSelect, onRunDev, onRunQuick, onStop, onConfigure,
   onTogglePin, onRename, onEditCommand, onRestart, onCopyPath, onRemove, onOpenTarget,
 }: ProjectCardProps) {
   const busy = ['running', 'starting', 'stopping'].includes(project.status)
   return (
     <article className={cn('project-row', selected && 'selected', project.pinned && 'is-pinned')}>
-      <button className="project-select" onClick={() => onSelect(project)}>
+      <button className="project-select" aria-pressed={selected} onClick={() => onSelect(project)}>
         <ProjectMark project={project} />
         <span className="project-copy">
           <span className="project-name-line">
@@ -100,4 +101,4 @@ export function ProjectCard({
       </div>
     </article>
   )
-}
+})

@@ -44,6 +44,10 @@ export function onClipboardSkipped(callback: (message: string) => void) {
   return listen<string>('clipboard-skipped', (event) => callback(event.payload))
 }
 
+export function onClipboardSaveFailed(callback: (message: string) => void) {
+  return listen<string>('clipboard-save-failed', (event) => callback(event.payload))
+}
+
 export function onQuitRequested(callback: () => void) {
   return listen('quit-requested', callback)
 }

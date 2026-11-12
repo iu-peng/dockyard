@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { AppBackend } from '../../../lib/backend'
 import type { Memo, Notify } from '../../../types'
@@ -56,6 +56,9 @@ export function useMemos(
   const searchRef = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<HTMLTextAreaElement>(null)
+  const savedTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => () => window.clearTimeout(savedTimer.current), [])
 
   // 置顶优先；置顶组内按置顶时间倒序，刚置顶的会跳到最前；其余按最后编辑时间倒序。
   const ordered = useMemo(() => {
@@ -81,7 +84,9 @@ export function useMemos(
 
   const markDirty = useCallback(() => {
     setSaved(false)
-    window.setTimeout(() => setSaved(true), 450)
+    // 用单个可清除的 timer 实现 debounce：连续输入时不会闪烁“已保存”，卸载后也不再 setState。
+    window.clearTimeout(savedTimer.current)
+    savedTimer.current = window.setTimeout(() => setSaved(true), 450)
   }, [])
 
   const edit = useCallback((changes: Partial<Memo>) => {

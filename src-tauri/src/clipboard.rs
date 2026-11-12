@@ -245,12 +245,26 @@ pub fn start_watcher(app: AppHandle, state: ClipboardState) {
                     let _ = app.emit("clipboard-skipped", message);
                 }
                 if let Some(item) = item {
-                    if let Ok(conn) = Connection::open(&state.db_path) {
-                        if let Ok(removed) = db::upsert_clipboard_item(&conn, &item) {
+                    // 每条记录都新开连接，必须设置 busy_timeout，避免与主连接、扫描连接并发写时报 SQLITE_BUSY。
+                    let saved = Connection::open(&state.db_path)
+                        .map_err(|error| format!("打开剪切板数据库失败：{error}"))
+                        .and_then(|conn| {
+                            let _ = conn.busy_timeout(Duration::from_millis(5000));
+                            db::upsert_clipboard_item(&conn, &item).map(|removed| (conn, removed))
+                        });
+                    match saved {
+                        Ok((conn, removed)) => {
                             remove_files(&removed);
-                            if let Ok(items) = db::list_clipboard_items(&conn) {
-                                let _ = app.emit("clipboard-updated", items);
+                            if let Err(error) = db::list_clipboard_items(&conn)
+                                .and_then(|items| app.emit("clipboard-updated", items).map_err(|error| format!("广播剪切板更新失败：{error}")))
+                            {
+                                eprintln!("[clipboard] {error}");
                             }
+                        }
+                        Err(error) => {
+                            // 保存失败必须让用户知道，否则该条剪贴板内容会被静默丢弃。
+                            eprintln!("[clipboard] {error}");
+                            let _ = app.emit("clipboard-save-failed", error);
                         }
                     }
                 }

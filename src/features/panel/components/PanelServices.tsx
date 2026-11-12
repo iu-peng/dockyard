@@ -14,13 +14,16 @@ export interface PanelServicesProps {
   refreshSignal: number
   query: string
   onFlash: (message: string, description?: string) => void
+  /** 最近一次成功扫描的时间，上报给面板底部展示。 */
+  onLastScanChange: (time: Date | null) => void
 }
 
 /**
  * 本地服务标签页：只在切到该标签时挂载，隐藏时不持续轮询本机端口。
  */
-export function PanelServices({ refreshSignal, query, onFlash }: PanelServicesProps) {
+export function PanelServices({ refreshSignal, query, onFlash, onLastScanChange }: PanelServicesProps) {
   const monitor = useServiceMonitor()
+  const refresh = monitor.refresh
   const [pendingForce, setPendingForce] = useState<string | null>(null)
   const known = monitor.lastUpdated !== null && !monitor.error
   const visible = useMemo(() => {
@@ -31,8 +34,13 @@ export function PanelServices({ refreshSignal, query, onFlash }: PanelServicesPr
 
   // 顶部刷新按钮通过递增信号触发一次重新扫描。
   useEffect(() => {
-    if (refreshSignal > 0) monitor.refresh()
-  }, [refreshSignal])
+    if (refreshSignal > 0) refresh()
+  }, [refreshSignal, refresh])
+
+  // 把最近一次成功扫描时间上报给面板底部。
+  useEffect(() => {
+    onLastScanChange(monitor.lastUpdated)
+  }, [monitor.lastUpdated, onLastScanChange])
 
   const stop = async (service: Service) => {
     const scope: StopScope = service.treeRoot ? 'tree' : 'listener'

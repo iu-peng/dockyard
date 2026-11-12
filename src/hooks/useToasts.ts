@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ToastMessage } from '../types'
 
 /** 通知条目的展示时长（毫秒）。 */
@@ -15,6 +15,7 @@ export interface ToastApi {
 /** 全局轻量通知的状态管理。 */
 export function useToasts(): ToastApi {
   const [toasts, setToasts] = useState<ToastMessage[]>([])
+  const timers = useRef<Set<number>>(new Set())
 
   const dismiss = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id))
@@ -23,8 +24,18 @@ export function useToasts(): ToastApi {
   const notify = useCallback((title: string, description?: string) => {
     const id = Date.now() + Math.random()
     setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), { id, title, description }])
-    window.setTimeout(() => dismiss(id), TOAST_TTL)
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
+      dismiss(id)
+    }, TOAST_TTL)
+    timers.current.add(timer)
   }, [dismiss])
+
+  // 卸载后不再触发到期的 dismiss，避免对已卸载组件 setState。
+  useEffect(() => () => {
+    timers.current.forEach((timer) => window.clearTimeout(timer))
+    timers.current.clear()
+  }, [])
 
   return { toasts, notify, dismiss }
 }
