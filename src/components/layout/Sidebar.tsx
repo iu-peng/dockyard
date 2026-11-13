@@ -28,7 +28,7 @@ export interface SidebarProps {
   onThemeChange: (theme: Theme) => void
 }
 
-/** 应用左侧导航栏：工作区切换、主导航、剪切板开关与主题选择。 */
+/** 应用左侧导航栏：主导航、剪切板开关与主题选择。 */
 export default function Sidebar({
   view, onViewChange, runningCount, clipboardPaused, onClipboardPause, theme, onThemeChange,
 }: SidebarProps) {
@@ -38,13 +38,7 @@ export default function Sidebar({
         <BrandMark />
         <div><strong>Dockyard</strong><span>LOCAL WORKSPACE</span></div>
       </div>
-      <div className="workspace-switcher">
-        <span className="workspace-avatar">D</span>
-        <div><strong>我的开发工作区</strong><span>此 Mac · 本地数据</span></div>
-        <span className="online-dot" />
-      </div>
       <nav className="sidebar-nav" aria-label="主导航">
-        <span className="nav-section-label">工作区</span>
         {navigation.map((item) => (
           <button
             key={item.id}

@@ -7,6 +7,8 @@ Dockyard 是一个 macOS 本地开发者工作台（暂名）。本仓库当前�
 - `src-tauri/`：Rust 后端，包含 SQLite 持久化、目录扫描、托管进程、端口检测、菜单栏托盘。
 - `fixtures/workspace/`：用于验证扫描与运行的示例项目。
 
+开发与协作规范见 `AGENTS.md`、`docs/ARCHITECTURE.md` 和 `docs/DEVELOPMENT.md`；新增功能前请先阅读，保持目录分层、视觉语言与验证方式一致。
+
 ## 前端目录结构
 
 按「页面 / 组件 / Hook / 工具」分层，跨页面共用的东西一律下沉，不放在某个页面里。
