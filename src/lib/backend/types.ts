@@ -53,6 +53,94 @@ export interface ClipboardItemWire {
   imagePath?: string | null
 }
 
+export interface MemoryTelemetry {
+  totalBytes: number
+  activeBytes: number
+  wiredBytes: number
+  compressedBytes: number
+  freeBytes: number
+  usedPercent: number
+}
+
+export interface DailyMetric {
+  date: string
+  weekday: string
+  value: number
+}
+
+export interface StorageTelemetry {
+  dbBytes: number
+  clipboardBytes: number
+  memosBytes: number
+  totalBytes: number
+}
+
+export interface WorkspaceCounts {
+  totalProjects: number
+  runnableProjects: number
+  attentionProjects: number
+  ignoredProjects: number
+  pinnedClipboard: number
+  recentClipboard: number
+  remindersEnabled: number
+  remindersTotal: number
+  exportedMemos: number
+}
+
+export interface DiskTelemetry {
+  totalBytes: number
+  usedBytes: number
+  availableBytes: number
+  usedPercent: number
+}
+
+export interface BatteryTelemetry {
+  percent: number
+  state: 'charging' | 'charged' | 'discharging' | 'ac'
+  powerSource: string
+  remaining?: string | null
+  healthPercent?: number | null
+  cycleCount?: number | null
+}
+
+export interface ProxyTelemetry {
+  enabled: boolean
+  httpProxy?: string | null
+  httpsProxy?: string | null
+  socksProxy?: string | null
+  summary: string
+  exportCommand?: string | null
+}
+
+export interface NetworkTelemetry {
+  localIp?: string | null
+  wifiName?: string | null
+  interfaceName?: string | null
+  proxy: ProxyTelemetry
+}
+
+export interface OverviewTelemetry {
+  chipModel: string
+  osVersion: string
+  hostName: string
+  uptimeSeconds: number
+  cpuLoad1m: number
+  cpuLoad5m: number
+  cpuLoad15m: number
+  cpuCores: number
+  cpuPercent: number
+  cpuUserPercent: number
+  cpuSysPercent: number
+  memory: MemoryTelemetry
+  disk: DiskTelemetry
+  battery?: BatteryTelemetry | null
+  network: NetworkTelemetry
+  dailyActivity: DailyMetric[]
+  dailyRuntimeMinutes: DailyMetric[]
+  storage: StorageTelemetry
+  workspaceCounts: WorkspaceCounts
+}
+
 /**
  * 与 Rust 后端通信的统一契约。
  * 浏览器原型下所有方法均不可用，调用方通过 `isTauri` 判断是否传入本接口。
@@ -98,6 +186,7 @@ export interface AppBackend {
   setAiApiKey: (key: string) => Promise<AiSettings>
   clearAiApiKey: () => Promise<AiSettings>
   aiSuggestCommands: (projectId: string, description: string) => Promise<AiSuggestion[]>
+  getOverviewTelemetry: () => Promise<OverviewTelemetry>
 }
 
 export type ProjectBackend = AppBackend

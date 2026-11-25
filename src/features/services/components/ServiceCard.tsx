@@ -1,7 +1,10 @@
+import type { PointerEvent } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { CircleAlert, CircleStop, Copy, FolderOpen, Info, MoreHorizontal } from 'lucide-react'
+import { motion } from 'motion/react'
 import { cn } from '../../../lib/cn'
 import { Button, IconButton } from '../../../components/ui'
+import { LiveWaveBars, SPRING_SMOOTH } from '../../../components/ui/MotionPrimitives'
 import type { Service } from '../types'
 import { endpointsOf, serviceStatusText, serviceTypeInfo } from '../servicesModel'
 import { ServiceMark } from './ServiceMark'
@@ -11,6 +14,12 @@ const sourceLabel = { app: 'Dockyard 托管', external: '外部启动', unknown:
 /** 判断目录是否为可交给 Finder 打开的绝对路径。 */
 export function absoluteDirectory(directory: string | null): directory is string {
   return Boolean(directory && directory.startsWith('/'))
+}
+
+function updateSpotlight(event: PointerEvent<HTMLElement>) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`)
+  event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`)
 }
 
 export interface ServiceCardProps {
@@ -25,7 +34,7 @@ export interface ServiceCardProps {
   onCopy: (value: string, label: string) => void
 }
 
-/** 服务列表卡片：进程名、运行时类型、端口与停止操作。 */
+/** 服务列表卡片：弹簧空间重排 + 光标光斑 + 监听中动态声波条。 */
 export function ServiceCard({
   service, selected, known, stopDisabled, stopLabel, onSelect, onStop, onOpenDirectory, onCopy,
 }: ServiceCardProps) {
@@ -33,14 +42,26 @@ export function ServiceCard({
   const launcherOnly = service.status === 'launcher-only'
   const ports = [...new Set(endpointsOf(service).map((endpoint) => endpoint.port))]
   const statusText = serviceStatusText(service, known)
+  const isListening = known && !launcherOnly
+
   return (
-    <article className={cn('project-row services-row', selected && 'selected', launcherOnly && 'services-row-launcher')}>
+    <motion.article
+      layout="position"
+      transition={SPRING_SMOOTH}
+      whileHover={{ y: -2 }}
+      onPointerMove={updateSpotlight}
+      className={cn('project-row services-row spotlight-card', selected && 'selected', launcherOnly && 'services-row-launcher', isListening && 'is-live-card')}
+    >
       <button className="project-select services-select" aria-label={`查看 ${service.name} · PID ${service.pid}`} aria-pressed={selected} onClick={() => onSelect(service)}>
         <ServiceMark service={service} />
         <span className="project-copy">
           <span className="project-name-line">
             <strong>{service.name || '未知服务'}</strong>
-            <span className={cn('status-dot', known && (launcherOnly ? 'is-launcher' : 'is-running'))} title={statusText} aria-label={statusText} />
+            {isListening ? (
+              <span className="live-wave-wrap" title={statusText} aria-label={statusText}><LiveWaveBars /></span>
+            ) : (
+              <span className={cn('status-dot', known && 'is-launcher')} title={statusText} aria-label={statusText} />
+            )}
           </span>
           <span className="project-path" title={service.directory ?? undefined}>{service.directory || '项目目录未知'}</span>
         </span>
@@ -71,6 +92,6 @@ export function ServiceCard({
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
-    </article>
+    </motion.article>
   )
 }

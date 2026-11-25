@@ -1,30 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, Play } from 'lucide-react'
 import { BrandMark } from '../components/layout/BrandMark'
+import { CommandPalette } from '../components/layout/CommandPalette'
+import { QuickPanelOverlay } from '../components/layout/QuickPanelOverlay'
+import Sidebar from '../components/layout/Sidebar'
+import { TitleBar } from '../components/layout/TitleBar'
 import { Button, Modal, ToastStack } from '../components/ui'
 import { initialClipboard, initialMemos, initialProjects } from '../data/seed'
 import { useToasts } from '../hooks/useToasts'
+import useWorkspaceTheme from '../hooks/useWorkspaceTheme'
 import {
   backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardSaveFailed,
   onClipboardSkipped, onClipboardUpdated, onNavigate, onProcessLog, onProcessState,
   onProjectsUpdated, onProjectsScanFailed, onQuitRequested,
 } from '../lib/backend'
 import type { IgnoredProject, ProjectLog } from '../lib/backend'
-import type { ViewId } from '../types'
-import Sidebar from '../components/layout/Sidebar'
-import { TitleBar } from '../components/layout/TitleBar'
-import { QuickPanelOverlay } from '../components/layout/QuickPanelOverlay'
-import useWorkspaceTheme from '../hooks/useWorkspaceTheme'
+import type { ClipboardItem, Project, ViewId } from '../types'
 import { Workspace } from './Workspace'
 
-/** 主窗口：侧栏 + 工作区 + 菜单栏快捷面板。 */
+/** 主窗口：极简悬浮顶栏 + 聚焦画布 + ⌘K 命令面板 + 快捷运行栈。 */
 export default function App() {
-  const [view, setView] = useState<ViewId>('projects')
+  const [view, setView] = useState<ViewId>('overview')
   const [projects, setProjects] = useState(isTauri ? [] : initialProjects)
   const [clipboardItems, setClipboardItems] = useState(isTauri ? [] : initialClipboard)
   const [memos, setMemos] = useState(initialMemos)
   const [clipboardPaused, setClipboardPaused] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
   const [quitOpen, setQuitOpen] = useState(false)
   const [quitMode, setQuitMode] = useState<'stopped' | 'left' | null>(null)
   const [scanRoots, setScanRoots] = useState<string[]>([])
@@ -100,10 +102,10 @@ export default function App() {
       onClipboardSaveFailed((message) => { if (mounted) notify('剪切板保存失败', message) }),
       onNavigate((next) => {
         if (!mounted) return
-        setView((['projects', 'services', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'projects') as ViewId)
+        setView((['overview', 'projects', 'services', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'overview') as ViewId)
         setQuickOpen(false)
+        setCommandOpen(false)
       }),
-      // 菜单栏“退出”在有托管服务时打开确认弹窗。
       onQuitRequested(() => setQuitOpen(true)),
     ]
     void Promise.all(unlisteners)
@@ -130,14 +132,18 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setView('projects')
-        window.setTimeout(() => document.querySelector<HTMLInputElement>('.project-toolbar input')?.focus(), 50)
+        setQuickOpen(false)
+        setCommandOpen((open) => !open)
       }
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault()
+        setCommandOpen(false)
         setView('settings')
       }
-      if (event.key === 'Escape') setQuickOpen(false)
+      if (event.key === 'Escape') {
+        setQuickOpen(false)
+        setCommandOpen(false)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -160,13 +166,44 @@ export default function App() {
   const changeView = (next: ViewId) => {
     setView(next)
     setQuickOpen(false)
+    setCommandOpen(false)
+  }
+
+  const toggleProjectFromPalette = (project: Project) => {
+    const active = project.status === 'running' || project.status === 'starting'
+    if (active) {
+      if (isTauri) {
+        void backend.stop(project.id).then(() => notify(`${project.name} 正在停止`)).catch((error) => notify('停止失败', String(error)))
+      } else {
+        setProjects((items) => items.map((item) => item.id === project.id ? { ...item, status: 'stopped', port: undefined } : item))
+        notify(`${project.name} 已停止`)
+      }
+    } else if (project.runnable) {
+      if (isTauri) {
+        void backend.start(project.id).then(() => notify(`${project.name} 正在启动`)).catch((error) => notify('启动失败', String(error)))
+      } else {
+        setProjects((items) => items.map((item) => item.id === project.id ? { ...item, status: 'running', port: item.port ?? 5173 } : item))
+        notify(`${project.name} 已启动`)
+      }
+    } else {
+      setView('projects')
+      notify('需要先配置启动命令', project.name)
+    }
+  }
+
+  const copyClipboardFromPalette = (item: ClipboardItem) => {
+    if (isTauri) {
+      void backend.copyClipboardItem(item.id).then(() => notify('已复制到剪切板', item.content)).catch((error) => notify('复制失败', String(error)))
+    } else {
+      void navigator.clipboard?.writeText(item.content).catch(() => undefined)
+      notify('已复制到剪切板', item.content)
+    }
   }
 
   const quit = async (mode: 'stopped' | 'left') => {
     if (isTauri) {
       try {
         await backend.quit(mode)
-        // 应用已退出；若仍在运行说明被拦截，无需切换界面。
         return
       } catch (error) {
         setQuitOpen(false)
@@ -197,6 +234,7 @@ export default function App() {
     <main className="app-shell">
       <div className="desktop-window">
         <TitleBar
+          runningCount={running.length}
           quickOpen={quickOpen}
           onToggleQuickPanel={() => setQuickOpen((open) => !open)}
           onNotify={() => changeView('reminders')}
@@ -211,10 +249,12 @@ export default function App() {
             onClipboardPause={handleClipboardPause}
             theme={theme}
             onThemeChange={setTheme}
+            onOpenCommand={() => { setQuickOpen(false); setCommandOpen(true) }}
           />
           <div className="main-content" key={view}>
             <Workspace
               view={view}
+              onNavigate={changeView}
               projects={projects}
               setProjects={setProjects}
               clipboardItems={clipboardItems}
@@ -243,7 +283,7 @@ export default function App() {
             clipboardPaused={clipboardPaused}
             onClose={() => setQuickOpen(false)}
             onNavigate={changeView}
-            onSearch={() => { changeView('projects'); window.setTimeout(() => document.querySelector<HTMLInputElement>('.project-toolbar input')?.focus(), 50) }}
+            onSearch={() => { setQuickOpen(false); setCommandOpen(true) }}
             onToggleClipboardPause={handleClipboardPause}
             onStopProject={(project) => {
               if (isTauri) {
@@ -257,6 +297,20 @@ export default function App() {
             onQuit={() => { setQuickOpen(false); setQuitOpen(true) }}
           />
         )}
+        <CommandPalette
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          projects={projects}
+          clipboardItems={clipboardItems}
+          memos={memos}
+          clipboardPaused={clipboardPaused}
+          theme={theme}
+          onNavigate={changeView}
+          onToggleProject={toggleProjectFromPalette}
+          onCopyClipboard={copyClipboardFromPalette}
+          onToggleClipboardPause={handleClipboardPause}
+          onThemeChange={setTheme}
+        />
       </div>
       <ToastStack toasts={toasts} />
       <Modal

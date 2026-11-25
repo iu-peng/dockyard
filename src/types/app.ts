@@ -1,4 +1,4 @@
-export type ViewId = 'projects' | 'services' | 'clipboard' | 'memos' | 'reminders' | 'settings'
+export type ViewId = 'overview' | 'projects' | 'services' | 'clipboard' | 'memos' | 'reminders' | 'settings'
 export type Theme = 'light' | 'dark' | 'system'
 
 export interface ToastMessage {

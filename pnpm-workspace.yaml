@@ -2,3 +2,4 @@
 # https://pnpm.io/settings/build#allowbuilds
 allowBuilds:
   esbuild: true
+  yarn: set this to true or false

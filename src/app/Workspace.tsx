@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import ClipboardPage from '../features/clipboard/ClipboardPage'
 import MemosPage from '../features/memos/MemosPage'
+import OverviewPage from '../features/overview/OverviewPage'
 import ProjectsPage from '../features/projects/ProjectsPage'
 import ServicesPage from '../features/services/ServicesPage'
 import RemindersPage from '../features/reminders/RemindersPage'
@@ -10,6 +11,7 @@ import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../types'
 
 export interface WorkspaceProps {
   view: ViewId
+  onNavigate: (view: ViewId) => void
   projects: Project[]
   setProjects: Dispatch<SetStateAction<Project[]>>
   clipboardItems: ClipboardItem[]
@@ -33,10 +35,23 @@ export interface WorkspaceProps {
 
 /** 按当前视图渲染对应页面。 */
 export function Workspace(props: WorkspaceProps) {
-  const { view, projects, setProjects, clipboardItems, setClipboardItems, memos, setMemos,
+  const { view, onNavigate, projects, setProjects, clipboardItems, setClipboardItems, memos, setMemos,
     clipboardPaused, setClipboardPaused, notify, backend, scanRoots, nativeLogs, loadLogs,
     clearNativeLogs, refreshBootstrap, ignoredProjects, onRestoreProject, onDeleteProject, dataDir } = props
 
+  if (view === 'overview') {
+    return (
+      <OverviewPage
+        backend={backend}
+        projects={projects}
+        clipboardItems={clipboardItems}
+        memos={memos}
+        clipboardPaused={clipboardPaused}
+        notify={notify}
+        onNavigate={onNavigate}
+      />
+    )
+  }
   if (view === 'projects') {
     return (
       <ProjectsPage

@@ -1,6 +1,7 @@
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, FileCode2, FolderOpen, Pin, Plus, RefreshCw, Search } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
 import { Button, ConfirmDialog } from '../../components/ui'
 import { isWorkspaceBackgroundClick } from '../../lib/desktopInteractions'
 import type { AppBackend, ProjectLog } from '../../lib/backend'
@@ -113,29 +114,31 @@ export default function ProjectsPage({
             )}
             {visibleProjects.length === 0 && <div className="inline-empty"><Search size={24} /><strong>没有匹配的项目</strong><span>试试其他关键词或筛选条件。</span></div>}
           </div>
-          <footer className="project-list-footer"><span><span className="online-dot" />索引已更新</span><span>最后扫描：今天 14:40</span></footer>
         </div>
       </div>
 
-      {selected && (
-        <ProjectDetail
-          project={selected}
-          backend={backend}
-          logs={visibleLogs}
-          notify={notify}
-          setProjects={setProjects}
-          onClose={() => setSelectedId(null)}
-          onRun={(project) => void runProject(project)}
-          onRunQuick={(project, command) => void runQuick(project, command)}
-          onStop={(project) => void stopProject(project)}
-          onRestart={(project) => void restartProject(project)}
-          onRename={openRename}
-          onEditCommand={openCommand}
-          onCopyPath={(project) => void copyPath(project)}
-          onClearLogs={clearLogs}
-          onExpandLogs={() => setLogsOpen(true)}
-        />
-      )}
+      <AnimatePresence>
+        {selected && (
+          <ProjectDetail
+            key="project-inspector"
+            project={selected}
+            backend={backend}
+            logs={visibleLogs}
+            notify={notify}
+            setProjects={setProjects}
+            onClose={() => setSelectedId(null)}
+            onRun={(project) => void runProject(project)}
+            onRunQuick={(project, command) => void runQuick(project, command)}
+            onStop={(project) => void stopProject(project)}
+            onRestart={(project) => void restartProject(project)}
+            onRename={openRename}
+            onEditCommand={openCommand}
+            onCopyPath={(project) => void copyPath(project)}
+            onClearLogs={clearLogs}
+            onExpandLogs={() => setLogsOpen(true)}
+          />
+        )}
+      </AnimatePresence>
 
       <ProjectCommandDialog
         open={commandOpen}

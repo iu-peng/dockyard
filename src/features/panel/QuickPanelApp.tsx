@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import {
-  Bell, Clipboard, ExternalLink, FolderKanban, LogOut, Network, RefreshCw, Search, Settings,
+  Bell, Clipboard, ExternalLink, FolderKanban, Laptop, LogOut, Network, RefreshCw, Search, Settings,
 } from 'lucide-react'
 import { BrandMark } from '../../components/layout/BrandMark'
 import { Button, IconButton } from '../../components/ui'
@@ -17,15 +17,28 @@ import { useReminders } from '../reminders/hooks/useReminders'
 import { PanelReminders } from './components/PanelReminders'
 import { PanelProjects } from './components/PanelProjects'
 import { PanelServices } from './components/PanelServices'
+import { PanelSystem } from './components/PanelSystem'
 
-type PanelTab = 'projects' | 'services' | 'clipboard' | 'reminders'
+type PanelTab = 'system' | 'projects' | 'services' | 'clipboard' | 'reminders'
+const PANEL_TAB_STORAGE_KEY = 'dockyard-panel-tab'
+const VALID_PANEL_TABS: PanelTab[] = ['system', 'projects', 'services', 'clipboard', 'reminders']
 
-/** 菜单栏悬浮面板：项目、服务与剪切板的快速入口。 */
+function loadSavedTab(): PanelTab {
+  try {
+    const saved = window.localStorage.getItem(PANEL_TAB_STORAGE_KEY) as PanelTab | null
+    if (saved && VALID_PANEL_TABS.includes(saved)) return saved
+  } catch {
+    // ignore storage errors
+  }
+  return 'system'
+}
+
+/** 菜单栏悬浮面板：本机状态、项目、服务、剪切板与通知的快速入口，并缓存上次打开的 Tab。 */
 export default function QuickPanelApp() {
   const [projects, setProjects] = useState<Project[]>(isTauri ? [] : initialProjects)
   const [clipboard, setClipboard] = useState<ClipboardItem[]>(isTauri ? [] : initialClipboard)
   const [paused, setPaused] = useState(false)
-  const [tab, setTab] = useState<PanelTab>('projects')
+  const [tab, setTab] = useState<PanelTab>(loadSavedTab)
   const reminderList = useReminders(tab === 'reminders')
   const [query, setQuery] = useState('')
   const [confirmQuit, setConfirmQuit] = useState(false)
@@ -33,15 +46,24 @@ export default function QuickPanelApp() {
   const [theme] = useWorkspaceTheme()
   const [loading, setLoading] = useState(false)
   const [serviceRefresh, setServiceRefresh] = useState(0)
+  const [systemRefresh, setSystemRefresh] = useState(0)
   const [serviceSpinning, setServiceSpinning] = useState(false)
-  // 服务 tab 的最近一次成功扫描时间，由 PanelServices 上报。
   const [serviceScanTime, setServiceScanTime] = useState<Date | null>(null)
   const feedbackTimer = useRef<number | undefined>(undefined)
   const spinTimer = useRef<number | undefined>(undefined)
 
+  const selectTab = useCallback((next: PanelTab) => {
+    setTab(next)
+    setQuery('')
+    try {
+      window.localStorage.setItem(PANEL_TAB_STORAGE_KEY, next)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
   const flash = useCallback((message: string, description?: string) => {
     setFeedback(description ? `${message} · ${description}` : message)
-    // 先清掉上一个 timer，连续提示时不会被旧 timer 提前清空。
     window.clearTimeout(feedbackTimer.current)
     feedbackTimer.current = window.setTimeout(() => setFeedback(''), 3200)
   }, [])
@@ -68,7 +90,11 @@ export default function QuickPanelApp() {
     }
     window.addEventListener('keydown', onKey)
     const unlisteners = isTauri ? [
-      listen('quick-opened', () => { setConfirmQuit(false); void load().catch((error) => flash(String(error))) }),
+      listen('quick-opened', () => {
+        setConfirmQuit(false)
+        setSystemRefresh((value) => value + 1)
+        void load().catch((error) => flash(String(error)))
+      }),
       listen('projects-updated', () => void load()),
       onProcessState((event) => setProjects((current) => current.map((project) => project.id === event.projectId ? { ...project, status: event.status, port: event.port } : project))),
       onClipboardUpdated(setClipboard),
@@ -148,7 +174,6 @@ export default function QuickPanelApp() {
     () => projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status)),
     [projects],
   )
-  // 没有托管服务时退出不需要选择；只有需要决定“停止还是保留”时才确认。
   const requestQuit = () => {
     if (running.length > 0) { setConfirmQuit(true); return }
     void quit('stopped')
@@ -164,12 +189,14 @@ export default function QuickPanelApp() {
   )
 
   const search = {
+    system: ['', ''],
     projects: ['搜索项目', '搜索项目、路径…'],
     services: ['搜索服务', '搜索服务、端口…'],
     clipboard: ['搜索剪切板', '搜索剪切板内容…'],
     reminders: ['搜索提醒', '搜索提醒标题或描述…'],
   }[tab]
-  // 服务 tab 底部改为展示最近一次成功扫描时间。
+
+  const mainViewForTab: ViewId = tab === 'system' ? 'overview' : tab
   const serviceScanText = serviceScanTime
     ? `上次扫描 ${serviceScanTime.toLocaleTimeString('zh-CN', { hour12: false })}`
     : '正在读取本机服务…'
@@ -179,17 +206,21 @@ export default function QuickPanelApp() {
       <header className="panel-header">
         <div className="panel-brand"><BrandMark small /><strong>Dockyard</strong></div>
         <div className="panel-header-actions">
-          <IconButton label="打开主窗口" onClick={() => void openMain(tab)}><ExternalLink size={15} /></IconButton>
+          {tab === 'system' && (
+            <IconButton label="刷新本机状态" onClick={() => setSystemRefresh((v) => v + 1)}><RefreshCw size={14} /></IconButton>
+          )}
+          <IconButton label="打开主窗口" onClick={() => void openMain(mainViewForTab)}><ExternalLink size={15} /></IconButton>
           <IconButton label="打开设置" onClick={() => void openMain('settings')}><Settings size={15} /></IconButton>
           <IconButton label="退出 Dockyard" onClick={requestQuit}><LogOut size={15} /></IconButton>
         </div>
       </header>
       <nav className="panel-tabs workspace-tabs" aria-label="工作区">
-        <button className={cn(tab === 'projects' && 'active')} onClick={() => { setTab('projects'); setQuery('') }}><FolderKanban size={13} />项目<span>{projects.length}</span></button>
-        <button className={cn(tab === 'services' && 'active')} onClick={() => { setTab('services'); setQuery('') }}><Network size={13} />服务</button>
-        <button className={cn(tab === 'clipboard' && 'active')} onClick={() => { setTab('clipboard'); setQuery('') }}><Clipboard size={13} />剪切板<span>{clipboard.length}</span></button>
+        <button className={cn(tab === 'system' && 'active')} onClick={() => selectTab('system')}><Laptop size={12} />本机</button>
+        <button className={cn(tab === 'projects' && 'active')} onClick={() => selectTab('projects')}><FolderKanban size={12} />项目<span>{projects.length}</span></button>
+        <button className={cn(tab === 'services' && 'active')} onClick={() => selectTab('services')}><Network size={12} />服务</button>
+        <button className={cn(tab === 'clipboard' && 'active')} onClick={() => selectTab('clipboard')}><Clipboard size={12} />剪贴板</button>
         <button className={cn(tab === 'reminders' && 'active')} aria-pressed={tab === 'reminders'}
-          onClick={() => { setTab('reminders'); setQuery('') }}><Bell size={13} />通知</button>
+          onClick={() => selectTab('reminders')}><Bell size={12} />通知</button>
       </nav>
       {confirmQuit ? (
         <div className="panel-quit-confirm" role="alertdialog" aria-labelledby="panel-quit-title" aria-describedby="panel-quit-description">
@@ -203,25 +234,28 @@ export default function QuickPanelApp() {
         </div>
       ) : (
         <>
-          <div className="panel-search-row">
-            <div className="search-field">
-              <Search size={13} />
-              <input
-                aria-label={search[0]}
-                placeholder={search[1]}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
+          {tab !== 'system' && (
+            <div className="panel-search-row">
+              <div className="search-field">
+                <Search size={13} />
+                <input
+                  aria-label={search[0]}
+                  placeholder={search[1]}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              {tab !== 'clipboard' && (
+                <IconButton
+                  label={tab === 'projects' ? '重新扫描项目' : tab === 'services' ? '刷新服务列表' : '刷新提醒列表'}
+                  onClick={() => tab === 'projects' ? void scan() : tab === 'services' ? refreshServices() : isTauri && void reminderList.refresh()}
+                >
+                  <RefreshCw size={14} className={(tab === 'projects' ? loading : tab === 'services' ? serviceSpinning : reminderList.loading) ? 'spin' : ''} />
+                </IconButton>
+              )}
             </div>
-            {tab !== 'clipboard' && (
-              <IconButton
-                label={tab === 'projects' ? '重新扫描项目' : tab === 'services' ? '刷新服务列表' : '刷新提醒列表'}
-                onClick={() => tab === 'projects' ? void scan() : tab === 'services' ? refreshServices() : isTauri && void reminderList.refresh()}
-              >
-                <RefreshCw size={14} className={(tab === 'projects' ? loading : tab === 'services' ? serviceSpinning : reminderList.loading) ? 'spin' : ''} />
-              </IconButton>
-            )}
-          </div>
+          )}
+          {tab === 'system' && <PanelSystem refreshSignal={systemRefresh} onFlash={flash} />}
           {tab === 'projects' && (
             <PanelProjects
               projects={filtered}

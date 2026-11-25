@@ -19,7 +19,7 @@ export interface MemoEditorProps {
   onRequestDelete: () => void
 }
 
-/** 备忘录编辑区：标题、正文与工具栏。 */
+/** 备忘录编辑区：沉浸式写作画布 + 底部悬浮快捷工具胶囊。 */
 export function MemoEditor({
   memo, saved, titleRef, editorRef, onEdit, onTogglePin, onCopyText, onInsertSnippet, onExportMarkdown,
   onOpenDataDir, onCreate, onRequestDelete,
@@ -52,8 +52,6 @@ export function MemoEditor({
         />
         <div className="memo-toolbar-actions">
           <IconButton label={memo.pinned ? '取消置顶' : '置顶'} className={memo.pinned ? 'is-pinned' : undefined} onClick={() => onTogglePin(memo)}><Pin size={15} /></IconButton>
-          <IconButton label="复制全文" onClick={() => void onCopyText(memoFullText(memo), '已复制全文', `${memoFullText(memo).length} 个字符已写回系统剪切板`)}><Copy size={15} /></IconButton>
-          <IconButton label="插入时间戳" onClick={() => onInsertSnippet(`[${timeStamp()}]`)}><Clock3 size={15} /></IconButton>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild><IconButton label="更多操作"><MoreHorizontal size={15} /></IconButton></DropdownMenu.Trigger>
             <DropdownMenu.Portal>
@@ -74,15 +72,25 @@ export function MemoEditor({
           </DropdownMenu.Root>
         </div>
       </div>
-      <textarea
-        className="memo-editor"
-        ref={editorRef}
-        value={memo.body}
-        onChange={(event) => onEdit({ body: event.target.value })}
-        placeholder="开始输入…"
-        aria-label="备忘录正文"
-        spellCheck={false}
-      />
+      <div className="memo-editor-stage">
+        <textarea
+          className="memo-editor"
+          ref={editorRef}
+          value={memo.body}
+          onChange={(event) => onEdit({ body: event.target.value })}
+          placeholder="开始输入…"
+          aria-label="备忘录正文"
+          spellCheck={false}
+        />
+        <div className="memo-floating-dock" role="toolbar" aria-label="快捷写作工具">
+          <button type="button" onClick={() => onInsertSnippet('```\n\n```')} title="插入代码块"><Code2 size={13} /><span>代码</span></button>
+          <button type="button" onClick={() => onInsertSnippet('- [ ] ')} title="插入待办项"><CheckSquare size={13} /><span>待办</span></button>
+          <button type="button" onClick={() => onInsertSnippet(`[${timeStamp()}]`)} title="插入时间戳"><Clock3 size={13} /><span>时间</span></button>
+          <i />
+          <button type="button" onClick={() => void onCopyText(memoFullText(memo), '已复制全文', `${memoFullText(memo).length} 个字符已写回系统剪切板`)} title="复制全文"><Copy size={13} /><span>复制</span></button>
+          <button type="button" onClick={() => void onExportMarkdown()} title="导出为 Markdown"><FileDown size={13} /><span>导出</span></button>
+        </div>
+      </div>
       <footer className="memo-editor-footer">
         <span className={saved ? 'save-state' : 'save-state saving'}>
           {saved ? <Check size={11} /> : <span className="mini-loader" />}

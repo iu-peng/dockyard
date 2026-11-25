@@ -1,0 +1,139 @@
+/* Overview Bento Telemetry Dashboard — Hardware vs Workspace sections */
+.overview-scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 24px 32px; display: flex; flex-direction: column; gap: 22px; }
+.overview-demo-pill { height: 26px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--amber) 32%, transparent); color: var(--amber); font-size: 11px; font-weight: 560; display: inline-flex; align-items: center; }
+
+.overview-section { max-width: 1240px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.overview-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.overview-section-title { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.overview-section-title h2 { margin: 0; font-size: 14px; font-weight: 680; letter-spacing: -.015em; }
+.device-spec-pill { height: 23px; padding: 0 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border-soft); color: var(--muted); font-size: 11px; font-weight: 520; display: inline-flex; align-items: center; }
+.overview-quick-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hardware-chip { height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text-secondary); font-size: 11px; display: inline-flex; align-items: center; gap: 5px; box-shadow: var(--shadow-sm); }
+.hardware-chip code { font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; color: var(--text); }
+.hardware-chip.is-copyable { cursor: pointer; transition: border-color .14s ease, background-color .14s ease, transform .12s ease; }
+.hardware-chip.is-copyable:hover { border-color: var(--border-control); background: var(--surface-hover); }
+.hardware-chip.is-copyable:active { transform: scale(.97); }
+.hardware-chip.is-proxy-on { border-color: color-mix(in srgb, var(--accent) 34%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--accent); }
+.is-copied-ok { color: var(--accent); }
+
+.bento-battery-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px 20px; border-radius: 18px; border: 1px solid var(--border-soft);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.battery-card-left { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.battery-card-left p { margin: 0; font-size: 11.5px; color: var(--muted); }
+.bento-chart-tag.is-mint { color: var(--accent); }
+.battery-health-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 0 0 auto; }
+.battery-health-metric { padding: 10px 14px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 3px; min-width: 88px; }
+.battery-health-metric span { font-size: 10.5px; color: var(--muted); }
+.battery-health-metric strong { font-size: 15px; font-weight: 680; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.overview-bento {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 14px; align-items: start;
+}
+.overview-charts-col { display: grid; gap: 12px; }
+
+/* Left Micro-Chart Cards */
+.bento-chart-card {
+  display: grid; grid-template-columns: minmax(145px, .82fr) minmax(0, 1.18fr); align-items: center; gap: 14px;
+  padding: 18px 20px; border-radius: 18px; border: 1px solid var(--border-soft);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+  transition: border-color .16s ease, box-shadow .18s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+.bento-chart-card:hover { border-color: var(--border); box-shadow: 0 12px 32px rgba(15, 23, 42, .08); transform: translateY(-1px); }
+.bento-chart-meta { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bento-chart-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.bento-chart-tag.is-rose { color: var(--tone-rose-fg); }
+.bento-chart-tag.is-blue { color: var(--blue); }
+.bento-chart-tag.is-amber { color: var(--amber); }
+.bento-chart-number { display: flex; align-items: baseline; gap: 5px; font-size: 30px; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; color: var(--text); font-variant-numeric: tabular-nums; }
+.bento-chart-number small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.bento-chart-meta p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+/* Micro SVG Charts */
+.micro-chart { position: relative; width: 100%; min-width: 0; }
+.micro-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-grid-line { stroke: var(--border-soft); stroke-width: 1; }
+.chart-axis-text { fill: var(--muted); font-size: 9px; font-family: "SF Mono", Menlo, monospace; }
+.chart-axis-text.is-active { fill: var(--text); font-weight: 650; }
+.chart-hit-col { cursor: pointer; }
+.lollipop-stem { stroke: color-mix(in srgb, var(--tone-rose-fg) 38%, transparent); stroke-width: 1.6; stroke-linecap: round; transition: stroke .14s ease; }
+.lollipop-stem.is-active { stroke: var(--tone-rose-fg); stroke-width: 2.2; }
+.lollipop-dot { fill: var(--tone-rose-fg); }
+.lollipop-dot.is-active { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone-rose-fg) 60%, transparent)); }
+.area-line-stroke { stroke: var(--blue); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.area-line-dot { fill: var(--blue); stroke: var(--surface); stroke-width: 1.5; }
+.area-line-dot.is-active { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--blue) 60%, transparent)); }
+.rounded-bar { fill: var(--amber); opacity: .88; transition: opacity .14s ease; }
+.rounded-bar.is-active { opacity: 1; filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--amber) 45%, transparent)); }
+.rounded-bar.is-zero { fill: var(--border); opacity: .55; }
+
+.micro-chart-tip {
+  position: absolute; top: -4px; right: 4px; z-index: 3; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+  border-radius: 999px; font-size: 10.5px; background: var(--text); color: var(--window);
+  box-shadow: var(--shadow-sm);
+}
+.micro-chart-tip span { opacity: .72; font-family: "SF Mono", Menlo, monospace; }
+.micro-chart-tip strong { font-weight: 650; }
+
+/* Right Summary Panel */
+.bento-panel {
+  padding: 20px 22px; border-radius: 18px; border: 1px solid var(--border-soft);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.bento-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.bento-panel-head h2 { margin: 0 0 6px; font-size: 16px; font-weight: 680; letter-spacing: -.02em; color: var(--text); }
+.bento-panel-head p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); }
+.bento-panel-head p strong { color: var(--text); font-weight: 650; }
+.uptime-pill { flex: 0 0 auto; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); font-size: 11px; font-weight: 560; display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+
+.bento-divider { height: 1px; background: var(--border-soft); }
+
+/* Multi-Segment Stacked Bar */
+.stacked-bar-block { display: flex; flex-direction: column; gap: 9px; }
+.stacked-bar-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
+.stacked-bar-head span { color: var(--muted); font-weight: 500; }
+.stacked-bar-head strong { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.stacked-bar-track { height: 8px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; display: flex; gap: 2px; }
+.stacked-bar-seg { height: 100%; border-radius: 999px; min-width: 0; }
+.stacked-bar-seg.is-rose, .stacked-legend-item i.is-rose { background: var(--tone-rose-fg); }
+.stacked-bar-seg.is-blue, .stacked-legend-item i.is-blue { background: var(--blue); }
+.stacked-bar-seg.is-amber, .stacked-legend-item i.is-amber { background: var(--amber); }
+.stacked-bar-seg.is-mint, .stacked-legend-item i.is-mint { background: var(--accent); }
+.stacked-bar-seg.is-muted, .stacked-legend-item i.is-muted { background: var(--border-control); }
+.stacked-bar-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.stacked-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stacked-legend-item i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.stacked-legend-item strong { color: var(--text); font-weight: 600; }
+
+/* Clickable Workspace Status Rows */
+.workspace-status-list { display: grid; gap: 8px; margin-top: 2px; }
+.workspace-status-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border-radius: 13px; border: 1px solid var(--border-soft); background: var(--surface-soft);
+  text-align: left; transition: border-color .15s ease, background-color .15s ease, transform .14s ease;
+}
+.workspace-status-row:hover { border-color: var(--border-control); background: var(--surface-hover); transform: translateY(-1px); }
+.workspace-status-row:active { transform: scale(.99); }
+.status-row-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: 0 0 auto; }
+.status-row-icon.is-mint { color: var(--accent); background: var(--accent-soft); }
+.status-row-icon.is-blue { color: var(--blue); background: var(--blue-soft); }
+.status-row-icon.is-amber { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.status-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.status-row-copy strong { font-size: 13px; font-weight: 620; color: var(--text); }
+.status-row-copy span { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-row-metric { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); flex: 0 0 auto; }
+.status-row-metric strong { font-size: 14px; font-weight: 680; color: var(--text); font-variant-numeric: tabular-nums; }
+.muted-inline-icon { opacity: .65; }
+
+.bento-panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+
+@media (max-width: 1020px) {
+  .overview-bento { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .bento-chart-card { grid-template-columns: minmax(0, 1fr); }
+}

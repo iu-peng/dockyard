@@ -1,10 +1,12 @@
-import { memo } from 'react'
+import { memo, type PointerEvent } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Code2, Copy, Folder, FolderOpen, MoreHorizontal, Pencil, Pin, PinOff, RotateCw, SquareTerminal, Trash2,
 } from 'lucide-react'
+import { motion } from 'motion/react'
 import { cn } from '../../../lib/cn'
 import { IconButton } from '../../../components/ui'
+import { LiveWaveBars, SPRING_SMOOTH } from '../../../components/ui/MotionPrimitives'
 import type { Project, QuickCommand } from '../../../types'
 import { projectStatusDot as statusDot, projectStatusTitle as statusTitle } from '../projectStatus'
 import { ProjectMark } from './ProjectMark'
@@ -27,21 +29,42 @@ export interface ProjectCardProps {
   onOpenTarget: (project: Project, target: string) => void
 }
 
-/** 项目列表卡片：名称、路径、状态点与操作按钮。memo 化配合父级稳定的回调，避免单卡状态变化触发整列表重渲染。 */
+function updateSpotlight(event: PointerEvent<HTMLElement>) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`)
+  event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`)
+}
+
+/** 项目列表卡片：弹簧空间重排 + 光标跟随光斑 + 运行中动态声波条。 */
 export const ProjectCard = memo(function ProjectCard({
   project, selected, onSelect, onRunDev, onRunQuick, onStop, onConfigure,
   onTogglePin, onRename, onEditCommand, onRestart, onCopyPath, onRemove, onOpenTarget,
 }: ProjectCardProps) {
   const busy = ['running', 'starting', 'stopping'].includes(project.status)
+  const isRunning = project.status === 'running'
+
   return (
-    <article className={cn('project-row', selected && 'selected', project.pinned && 'is-pinned')}>
+    <motion.article
+      layout="position"
+      transition={SPRING_SMOOTH}
+      whileHover={{ y: -2 }}
+      onPointerMove={updateSpotlight}
+      className={cn('project-row spotlight-card', selected && 'selected', project.pinned && 'is-pinned', isRunning && 'is-live-card')}
+    >
       <button className="project-select" aria-pressed={selected} onClick={() => onSelect(project)}>
         <ProjectMark project={project} />
         <span className="project-copy">
           <span className="project-name-line">
             <strong>{project.name}</strong>
             {project.manual && <span className="manual-chip">手动</span>}
-            <span className={cn('status-dot', statusDot(project))} title={statusTitle(project)} aria-label={statusTitle(project)} />
+            {isRunning && project.port && <code className="project-port-chip">:{project.port}</code>}
+            {isRunning ? (
+              <span className="live-wave-wrap" title={statusTitle(project)} aria-label={statusTitle(project)}>
+                <LiveWaveBars />
+              </span>
+            ) : (
+              <span className={cn('status-dot', statusDot(project))} title={statusTitle(project)} aria-label={statusTitle(project)} />
+            )}
           </span>
           <span className="project-path">{project.path}</span>
         </span>
@@ -99,6 +122,6 @@ export const ProjectCard = memo(function ProjectCard({
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
-    </article>
+    </motion.article>
   )
 })

@@ -5,8 +5,8 @@ button, input, textarea, select {  font: inherit;  }
 button {  color: inherit;  }
 button, [role="button"] {  -webkit-tap-highlight-color: transparent;  }
 button:not(:disabled) {  cursor: pointer;  }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [role="button"]:focus-visible {  outline: 2px solid var(--accent); outline-offset: 2px;  }
-::selection {  background: color-mix(in srgb, var(--accent) 28%, transparent);  }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--blue) 24%, transparent); }
 ::-webkit-scrollbar {  width: 8px; height: 8px;  }
 ::-webkit-scrollbar-thumb {  background: var(--scrollbar); border: 2px solid transparent; border-radius: 10px; background-clip: padding-box;  }
 ::-webkit-scrollbar-track {  background: transparent;  }

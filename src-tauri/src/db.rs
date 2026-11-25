@@ -23,6 +23,30 @@ pub(crate) fn now() -> String {
     Local::now().to_rfc3339()
 }
 
+pub fn record_project_session_start(conn: &Connection, project_id: &str, project_name: &str) -> Result<(), String> {
+    let ts = now();
+    let _ = conn.execute(
+        "UPDATE project_sessions SET ended_at = ?1 WHERE project_id = ?2 AND ended_at IS NULL",
+        params![ts, project_id],
+    );
+    conn.execute(
+        "INSERT INTO project_sessions (id, project_id, project_name, started_at, ended_at) VALUES (?1, ?2, ?3, ?4, NULL)",
+        params![Uuid::new_v4().to_string(), project_id, project_name, ts],
+    )
+    .map_err(|error| db_error("记录项目启动会话失败", error))?;
+    Ok(())
+}
+
+pub fn record_project_session_end(conn: &Connection, project_id: &str) -> Result<(), String> {
+    let ts = now();
+    conn.execute(
+        "UPDATE project_sessions SET ended_at = ?1 WHERE project_id = ?2 AND ended_at IS NULL",
+        params![ts, project_id],
+    )
+    .map_err(|error| db_error("记录项目停止会话失败", error))?;
+    Ok(())
+}
+
 pub(crate) fn display_path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -96,7 +120,15 @@ pub fn init_schema(conn: &Connection) -> Result<(), String> {
             created TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_clipboard_created ON clipboard_items(created DESC);
-        CREATE INDEX IF NOT EXISTS idx_clipboard_dedup ON clipboard_items(dedup_key);",
+        CREATE INDEX IF NOT EXISTS idx_clipboard_dedup ON clipboard_items(dedup_key);
+        CREATE TABLE IF NOT EXISTS project_sessions (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            project_name TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            ended_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_sessions_started ON project_sessions(started_at DESC);",
     )
     .map_err(|error| db_error("初始化数据库失败", error))?;
     let has_custom_name = {

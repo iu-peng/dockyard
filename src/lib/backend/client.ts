@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import type { Project, ScriptEntry } from '../../types'
-import type { AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject, ProjectLog } from './types'
+import type { AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject, OverviewTelemetry, ProjectLog } from './types'
 import { fromWire } from './clipboard'
 
 export const backend: AppBackend = {
@@ -53,4 +53,5 @@ export const backend: AppBackend = {
   setAiApiKey: (key) => invoke<AiSettings>('set_ai_api_key', { key }),
   clearAiApiKey: () => invoke<AiSettings>('clear_ai_api_key'),
   aiSuggestCommands: (projectId, description) => invoke<AiSuggestion[]>('ai_suggest_commands', { id: projectId, description }),
+  getOverviewTelemetry: () => invoke<OverviewTelemetry>('get_overview_telemetry'),
 }

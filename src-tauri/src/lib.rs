@@ -9,6 +9,7 @@ mod preview;
 mod scanner;
 mod reminders;
 mod services;
+mod telemetry;
 
 use models::{BootstrapDto, ClipboardItemDto, IgnoredProjectDto, ProjectDto};
 use process::RuntimeState;
@@ -312,16 +313,32 @@ fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_overview_telemetry(app: AppHandle) -> Result<telemetry::OverviewTelemetryDto, String> {
+    let state = app.state::<AppState>();
+    let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+    telemetry::collect_overview_telemetry(&conn, &state.runtime, &state.data_dir)
+}
+
+#[tauri::command]
 fn start_project(app: AppHandle, id: String) -> Result<(), String> {
     let record = project_record(&app, &id)?;
     let state = app.state::<AppState>();
-    process::start(app.clone(), state.runtime.clone(), record)
+    let project_name = record.name.clone();
+    process::start(app.clone(), state.runtime.clone(), record)?;
+    if let Ok(conn) = state.db.lock() {
+        let _ = db::record_project_session_start(&conn, &id, &project_name);
+    }
+    Ok(())
 }
 
 #[tauri::command]
 fn stop_project(app: AppHandle, id: String) -> Result<(), String> {
     let state = app.state::<AppState>();
-    process::stop(app.clone(), state.runtime.clone(), &id)
+    let result = process::stop(app.clone(), state.runtime.clone(), &id);
+    if let Ok(conn) = state.db.lock() {
+        let _ = db::record_project_session_end(&conn, &id);
+    }
+    result
 }
 
 #[tauri::command]
@@ -800,6 +817,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
+            get_overview_telemetry,
             scan_services,
             stop_service,
             get_project_scripts,
