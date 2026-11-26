@@ -15,7 +15,15 @@
 .reminder-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto;
   align-items: start; gap: 8px 8px; min-width: 0; padding: 11px 12px;
+  --card-c1: var(--amber); --card-c2: var(--accent);
 }
+.reminder-card:nth-child(6n + 2) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.reminder-card:nth-child(6n + 3) { --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); }
+.reminder-card:nth-child(6n + 4) { --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); }
+.reminder-card:nth-child(6n + 5) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.reminder-card:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.reminder-card.is-idle { opacity: .82; }
+.reminder-card.selected { border-color: var(--text); }
 .reminder-card .project-select { gap: 9px; }
 .reminder-card .project-select .project-mark { width: 34px; height: 34px; font-size: 14px; }
 .reminder-card .project-name-line strong { font-size: 13px; }

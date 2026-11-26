@@ -6,11 +6,12 @@ import {
 import { BrandMark } from '../../components/layout/BrandMark'
 import { Button, IconButton } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { initialClipboard, initialProjects } from '../../data/seed'
+import { initialClipboard, initialLogs, initialProjects } from '../../data/seed'
 import useWorkspaceTheme from '../../hooks/useWorkspaceTheme'
 import {
-  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardUpdated, onProcessState,
+  backend, bootstrapNative, isTauri, onClipboardPauseChanged, onClipboardUpdated, onProcessLog, onProcessState,
 } from '../../lib/backend'
+import type { ProjectLog } from '../../lib/backend'
 import type { ClipboardItem, Project, QuickCommand, ViewId } from '../../types'
 import ClipboardPage from '../clipboard/ClipboardPage'
 import { useReminders } from '../reminders/hooks/useReminders'
@@ -49,8 +50,24 @@ export default function QuickPanelApp() {
   const [systemRefresh, setSystemRefresh] = useState(0)
   const [serviceSpinning, setServiceSpinning] = useState(false)
   const [serviceScanTime, setServiceScanTime] = useState<Date | null>(null)
+  const [projectLogs, setProjectLogs] = useState<Record<string, ProjectLog[]>>((): Record<string, ProjectLog[]> => (
+    isTauri ? {} : {
+      atlas: initialLogs,
+      relay: [
+        { time: '13:08:01', text: 'npm run dev', tone: 'command' },
+        { time: '13:08:02', text: 'Starting Relay API server…', tone: 'muted' },
+        { time: '13:08:02', text: 'Ready · listening on http://localhost:4100', tone: 'success' },
+      ],
+    }
+  ))
+  const [runLabels, setRunLabels] = useState<Record<string, string>>({})
+  const [exitCodes, setExitCodes] = useState<Record<string, number | null>>({})
+  const [pinnedConsoles, setPinnedConsoles] = useState<Record<string, boolean>>({})
+  const [collapsedConsoles, setCollapsedConsoles] = useState<Record<string, boolean>>({})
   const feedbackTimer = useRef<number | undefined>(undefined)
   const spinTimer = useRef<number | undefined>(undefined)
+  const manualStopIds = useRef<Set<string>>(new Set())
+  const demoTimers = useRef<number[]>([])
 
   const selectTab = useCallback((next: PanelTab) => {
     setTab(next)
@@ -71,6 +88,7 @@ export default function QuickPanelApp() {
   useEffect(() => () => {
     window.clearTimeout(feedbackTimer.current)
     window.clearTimeout(spinTimer.current)
+    demoTimers.current.forEach((timer) => window.clearTimeout(timer))
   }, [])
 
   const load = useCallback(async () => {
@@ -79,6 +97,19 @@ export default function QuickPanelApp() {
     setProjects(bootstrap.projects)
     setClipboard(items)
     setPaused(pauseState)
+    const activeProjects = bootstrap.projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+    if (activeProjects.length > 0) {
+      const fetched = await Promise.all(
+        activeProjects.map(async (project) => [project.id, (await backend.getLogs(project.id).catch(() => [])).slice(-200)] as const),
+      )
+      setProjectLogs((current) => {
+        const next = { ...current }
+        for (const [id, logs] of fetched) {
+          if (logs.length > 0 || !next[id]) next[id] = logs
+        }
+        return next
+      })
+    }
   }, [])
 
   useEffect(() => {
@@ -96,7 +127,28 @@ export default function QuickPanelApp() {
         void load().catch((error) => flash(String(error)))
       }),
       listen('projects-updated', () => void load()),
-      onProcessState((event) => setProjects((current) => current.map((project) => project.id === event.projectId ? { ...project, status: event.status, port: event.port } : project))),
+      onProcessLog((event) => {
+        setProjectLogs((current) => ({
+          ...current,
+          [event.projectId]: [...(current[event.projectId] ?? []).slice(-199), { time: event.time, text: event.text, tone: event.tone }],
+        }))
+      }),
+      onProcessState((event) => {
+        setProjects((current) => current.map((project) => project.id === event.projectId ? { ...project, status: event.status, port: event.port } : project))
+        if (event.status === 'starting' || event.status === 'running') {
+          manualStopIds.current.delete(event.projectId)
+          setExitCodes((current) => ({ ...current, [event.projectId]: null }))
+        } else if (event.status === 'stopped') {
+          const code = event.exitCode ?? null
+          setExitCodes((current) => ({ ...current, [event.projectId]: code }))
+          if (manualStopIds.current.has(event.projectId)) {
+            manualStopIds.current.delete(event.projectId)
+            setPinnedConsoles((current) => ({ ...current, [event.projectId]: false }))
+          } else if (code !== null && code !== 0) {
+            setPinnedConsoles((current) => ({ ...current, [event.projectId]: true }))
+          }
+        }
+      }),
       onClipboardUpdated(setClipboard),
       onClipboardPauseChanged(setPaused),
     ] : []
@@ -113,28 +165,91 @@ export default function QuickPanelApp() {
   }
 
   const run = async (project: Project, quick?: QuickCommand) => {
+    const label = quick?.name ?? 'Dev'
+    manualStopIds.current.delete(project.id)
+    setRunLabels((current) => ({ ...current, [project.id]: label }))
+    setExitCodes((current) => ({ ...current, [project.id]: null }))
+    setPinnedConsoles((current) => ({ ...current, [project.id]: true }))
+    setCollapsedConsoles((current) => ({ ...current, [project.id]: false }))
+    setProjectLogs((current) => ({ ...current, [project.id]: [] }))
     setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'starting' } : item))
     try {
-      if (isTauri) { if (quick) await backend.runQuickCommand(project.id, quick.id); else await backend.start(project.id) }
-      else setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'running' } : item))
-      flash(`正在运行 ${quick?.name ?? 'Dev'}`)
+      if (isTauri) {
+        if (quick) await backend.runQuickCommand(project.id, quick.id)
+        else await backend.start(project.id)
+      } else {
+        const now = () => new Date().toTimeString().slice(0, 8)
+        const commandText = (quick?.command ?? project.command).replaceAll('\n', ' && ')
+        const demoLines: Array<[number, string, string]> = [
+          [0, commandText || 'pnpm dev', 'command'],
+          [120, `Starting managed process · ${project.name}`, 'muted'],
+          [260, 'Resolving workspace dependencies…', 'muted'],
+          [420, 'Compiling modules (12 / 48)…', 'muted'],
+          [580, 'Compiling modules (48 / 48)…', 'muted'],
+          [740, 'Built in 620 ms', 'muted'],
+          [900, `➜  Local:   http://localhost:${project.port ?? 5173}/`, 'success'],
+          [1060, 'Watching for file changes…', 'muted'],
+        ]
+        demoLines.forEach(([delay, text, tone]) => {
+          const timer = window.setTimeout(() => {
+            setProjectLogs((current) => ({
+              ...current,
+              [project.id]: [...(current[project.id] ?? []).slice(-199), { time: now(), text, tone }],
+            }))
+          }, delay)
+          demoTimers.current.push(timer)
+        })
+        const readyTimer = window.setTimeout(() => {
+          setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'running', port: item.port ?? 5173 } : item))
+        }, 900)
+        demoTimers.current.push(readyTimer)
+      }
+      flash(`正在运行 ${label}`)
     } catch (error) {
+      const message = String(error)
       setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'stopped' } : item))
-      flash('启动失败', String(error))
+      setExitCodes((current) => ({ ...current, [project.id]: 1 }))
+      setProjectLogs((current) => ({
+        ...current,
+        [project.id]: [...(current[project.id] ?? []).slice(-199), { time: new Date().toTimeString().slice(0, 8), text: message, tone: 'error' }],
+      }))
+      flash('启动失败', message)
     }
   }
 
   const stop = async (project: Project) => {
-    try { if (isTauri) await backend.stop(project.id)
-      else setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'stopped', port: undefined } : item))
+    manualStopIds.current.add(project.id)
+    try {
+      if (isTauri) await backend.stop(project.id)
+      else {
+        manualStopIds.current.delete(project.id)
+        setPinnedConsoles((current) => ({ ...current, [project.id]: false }))
+        setProjects((current) => current.map((item) => item.id === project.id ? { ...item, status: 'stopped', port: undefined } : item))
+      }
       flash('停止结果', `${project.name} 已停止`)
-    } catch (error) { flash('停止失败', String(error)) }
+    } catch (error) {
+      manualStopIds.current.delete(project.id)
+      flash('停止失败', String(error))
+    }
   }
 
   const restart = async (project: Project) => {
+    manualStopIds.current.delete(project.id)
+    setExitCodes((current) => ({ ...current, [project.id]: null }))
+    setPinnedConsoles((current) => ({ ...current, [project.id]: true }))
+    setCollapsedConsoles((current) => ({ ...current, [project.id]: false }))
+    setProjectLogs((current) => ({ ...current, [project.id]: [] }))
     try { if (isTauri) await backend.restart(project.id); else await run(project); flash('正在重启') }
     catch (error) { flash('重启失败', String(error)) }
   }
+
+  const toggleConsoleCollapse = useCallback((projectId: string) => {
+    setCollapsedConsoles((current) => ({ ...current, [projectId]: !current[projectId] }))
+  }, [])
+
+  const dismissConsole = useCallback((projectId: string) => {
+    setPinnedConsoles((current) => ({ ...current, [projectId]: false }))
+  }, [])
 
   const openProject = async (project: Project, target: string) => {
     try { if (isTauri) await backend.openProject(project.id, target); else flash(`在 ${target} 打开`, project.name) }
@@ -259,6 +374,13 @@ export default function QuickPanelApp() {
           {tab === 'projects' && (
             <PanelProjects
               projects={filtered}
+              projectLogs={projectLogs}
+              runLabels={runLabels}
+              exitCodes={exitCodes}
+              pinnedConsoles={pinnedConsoles}
+              collapsedConsoles={collapsedConsoles}
+              onToggleConsoleCollapse={toggleConsoleCollapse}
+              onDismissConsole={dismissConsole}
               onRun={(project, quick) => void run(project, quick)}
               onStop={(project) => void stop(project)}
               onRestart={(project) => void restart(project)}

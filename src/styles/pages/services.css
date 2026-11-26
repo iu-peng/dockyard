@@ -14,7 +14,12 @@
 .services-view .services-group-heading { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 11px; font-weight: 560; padding: 8px 2px 7px; min-width: 0; }
 .services-view .services-group-heading > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "SF Mono", Menlo, monospace; }
 .services-view .services-group-heading small { margin-left: auto; white-space: nowrap; font-size: 10.5px; color: var(--muted); }
-.services-view .services-row { min-width: 0; gap: 7px; }
+.services-view .services-row { min-width: 0; gap: 7px; --card-c1: var(--accent); --card-c2: var(--blue); }
+.services-view .services-row:nth-child(6n + 2) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.services-view .services-row:nth-child(6n + 3) { --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); }
+.services-view .services-row:nth-child(6n + 4) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.services-view .services-row:nth-child(6n + 5) { --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); }
+.services-view .services-row:nth-child(6n + 6) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
 .services-view .services-card-meta { display: flex; align-items: center; gap: 7px; min-width: 0; padding-left: 1px; }
 .services-view .services-card-meta .kind-chip { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .services-view .services-pid { color: var(--muted); font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; white-space: nowrap; }
@@ -25,7 +30,8 @@
 .services-view .services-card-actions .button { min-height: 25px; height: 25px; padding: 0 9px; font-size: 11px; }
 .services-view .services-card-actions .row-more { margin-left: auto; }
 .services-view .services-origin { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
-.services-view .services-row-launcher { border-color: color-mix(in srgb, var(--amber) 38%, var(--border-soft)); }
+.services-view .services-row-launcher { border-color: color-mix(in srgb, var(--amber) 42%, var(--border-soft)); }
+.services-view .services-row.selected { border-color: var(--text); }
 .services-view .status-dot.is-launcher { background: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 14%, transparent); }
 .services-view .services-launcher-status { display: flex; align-items: center; gap: 5px; color: var(--amber); font-size: 11px; line-height: 1.5; }
 .services-view .services-notice { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; margin: 0 0 10px; border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); border-radius: 10px; color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, var(--surface)); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }

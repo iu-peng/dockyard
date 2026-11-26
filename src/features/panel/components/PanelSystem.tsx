@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Battery, BatteryCharging, Check, Clock3, Copy, Cpu, Globe, HardDrive, MemoryStick, Shield, Wifi } from 'lucide-react'
 import { backend, isTauri, type OverviewTelemetry } from '../../../lib/backend'
 import { batteryStateText, demoTelemetry, formatBytes, formatDiskBytes, formatUptime } from '../../overview/OverviewPage'
+import { PanelProxyApps } from './PanelProxyApps'
 
 export interface PanelSystemProps {
   refreshSignal: number
@@ -12,6 +13,7 @@ export interface PanelSystemProps {
 export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
   const [data, setData] = useState<OverviewTelemetry>(() => demoTelemetry([], []))
   const [copied, setCopied] = useState<string | null>(null)
+  const [proxyTick, setProxyTick] = useState(0)
 
   const load = useCallback(async () => {
     if (!isTauri) return
@@ -29,7 +31,10 @@ export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
   useEffect(() => {
     if (!isTauri) return
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
+      if (document.visibilityState === 'visible') {
+        void load()
+        setProxyTick((v) => v + 1)
+      }
     }, 4000)
     return () => window.clearInterval(timer)
   }, [load])
@@ -48,16 +53,8 @@ export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
 
   return (
     <div className="panel-project-scroll panel-system-scroll">
-      <div className="panel-sys-hero">
-        <div>
-          <strong>{data.chipModel}</strong>
-          <span>{data.osVersion} · {data.cpuCores} 核</span>
-        </div>
-        <span className="panel-sys-uptime"><Clock3 size={11} />{formatUptime(data.uptimeSeconds)}</span>
-      </div>
-
       <div className="panel-sys-chips">
-        <span className="panel-sys-chip">
+        <span className="panel-sys-chip panel-sys-chip-wifi" title={data.network.wifiName || undefined}>
           <Wifi size={11} />
           <span>{data.network.wifiName || (data.network.localIp ? `网络 (${data.network.interfaceName ?? 'en0'})` : '未联网')}</span>
         </span>
@@ -87,6 +84,16 @@ export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
         ) : (
           <span className="panel-sys-chip"><Shield size={11} /><span>代理未开启</span></span>
         )}
+      </div>
+
+      <PanelProxyApps proxy={data.network.proxy} refreshSignal={refreshSignal + proxyTick} onFlash={onFlash} />
+
+      <div className="panel-sys-hero">
+        <div>
+          <strong>{data.chipModel}</strong>
+          <span>{data.osVersion} · {data.cpuCores} 核</span>
+        </div>
+        <span className="panel-sys-uptime"><Clock3 size={11} />{formatUptime(data.uptimeSeconds)}</span>
       </div>
 
       <div className="panel-sys-meters">

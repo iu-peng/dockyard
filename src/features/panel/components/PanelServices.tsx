@@ -71,42 +71,44 @@ export function PanelServices({ refreshSignal, query, onFlash, onLastScanChange 
         <span>{known ? `${visible.filter((service) => service.status === 'running').length} 个监听中` : '状态未知'}</span>
       </div>
       {monitor.error && <div className="panel-notice">扫描失败，当前状态未知</div>}
-      {visible.map((service) => {
-        const type = serviceTypeInfo(service)
-        const launcherOnly = service.status === 'launcher-only'
-        const ports = servicePorts(service)
-        const url = endpointsOf(service).map(browserUrl).find((item) => item !== null)
-        const stopping = pendingForce === service.id
-        return (
-          <article className="panel-service-row" key={service.id}>
-            <span className="panel-service-text">
-              <span className="panel-service-name">
-                <span className={cn('status-dot', known && (launcherOnly ? 'is-launcher' : 'is-running'))} title={serviceStatusText(service, known)} aria-label={serviceStatusText(service, known)} />
-                <strong>{service.name || '未知服务'}</strong>
-                <span className="kind-chip">{type.label}</span>
+      <div className="panel-card-list">
+        {visible.map((service) => {
+          const type = serviceTypeInfo(service)
+          const launcherOnly = service.status === 'launcher-only'
+          const ports = servicePorts(service)
+          const url = endpointsOf(service).map(browserUrl).find((item) => item !== null)
+          const stopping = pendingForce === service.id
+          return (
+            <article className={cn('panel-service-row', launcherOnly && 'is-launcher-only')} key={service.id}>
+              <span className="panel-service-text">
+                <span className="panel-service-name">
+                  <span className={cn('status-dot', known && (launcherOnly ? 'is-launcher' : 'is-running'))} title={serviceStatusText(service, known)} aria-label={serviceStatusText(service, known)} />
+                  <strong>{service.name || '未知服务'}</strong>
+                  <span className="kind-chip">{type.label}</span>
+                </span>
+                <span className="panel-service-meta">
+                  {launcherOnly ? '启动器 PID' : 'PID'} {service.pid}{ports.length ? ` · ${ports.map((port) => `:${port}`).join(' ')}` : ''}
+                </span>
               </span>
-              <span className="panel-service-meta">
-                {launcherOnly ? '启动器 PID' : 'PID'} {service.pid}{ports.length ? ` · ${ports.map((port) => `:${port}`).join(' ')}` : ''}
-              </span>
-            </span>
-            <span className="panel-service-actions">
-              {url && (
-                <IconButton label={`在浏览器中打开 ${url}`} onClick={() => void backend.openUrl(url).catch((error) => onFlash(String(error)))}>
-                  <ExternalLink size={13} />
+              <span className="panel-service-actions">
+                {url && (
+                  <IconButton label={`在浏览器中打开 ${url}`} onClick={() => void backend.openUrl(url).catch((error) => onFlash(String(error)))}>
+                    <ExternalLink size={13} />
+                  </IconButton>
+                )}
+                <IconButton
+                  label={stopping ? '强制停止' : '停止服务'}
+                  className={cn('is-danger', stopping && 'is-force')}
+                  disabled={!known || !service.canStop}
+                  onClick={() => void stop(service)}
+                >
+                  {stopping ? <RotateCw size={13} /> : <CircleStop size={13} />}
                 </IconButton>
-              )}
-              <IconButton
-                label={stopping ? '强制停止' : '停止服务'}
-                className={cn('is-danger', stopping && 'is-force')}
-                disabled={!known || !service.canStop}
-                onClick={() => void stop(service)}
-              >
-                {stopping ? <RotateCw size={13} /> : <CircleStop size={13} />}
-              </IconButton>
-            </span>
-          </article>
-        )
-      })}
+              </span>
+            </article>
+          )
+        })}
+      </div>
       {!visible.length && !monitor.error && <div className="panel-empty-line">{monitor.lastUpdated ? '未发现监听服务' : '正在读取本机服务…'}</div>}
     </div>
   )

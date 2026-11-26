@@ -112,6 +112,13 @@ export interface ProxyTelemetry {
   exportCommand?: string | null
 }
 
+export interface ProxyAppStatus {
+  id: string
+  name: string
+  installed: boolean
+  running: boolean
+}
+
 export interface NetworkTelemetry {
   localIp?: string | null
   wifiName?: string | null
@@ -139,6 +146,46 @@ export interface OverviewTelemetry {
   dailyRuntimeMinutes: DailyMetric[]
   storage: StorageTelemetry
   workspaceCounts: WorkspaceCounts
+}
+
+export interface MagpieConfig {
+  endpoint: string
+}
+
+export interface QuotaWindow {
+  name: string
+  used: number
+  remaining?: number | null
+  limit?: number | null
+  amount?: number | null
+  unit?: string | null
+  span?: number | null
+  resetsAt?: string | null
+  runsOutAt?: string | null
+  text: boolean
+  display?: string | null
+  unlimited: boolean
+  aside: boolean
+  barUsed: boolean
+}
+
+export interface QuotaEntry {
+  provider: string
+  name?: string | null
+  user?: string | null
+  kind?: string | null
+  plan?: string | null
+  balance?: string | null
+  error?: string | null
+  readAt?: string | null
+  windows: QuotaWindow[]
+}
+
+export interface QuotaSnapshot {
+  source: 'http' | 'cli' | string
+  endpoint: string
+  fetchedAt: string
+  entries: QuotaEntry[]
 }
 
 /**
@@ -187,6 +234,13 @@ export interface AppBackend {
   clearAiApiKey: () => Promise<AiSettings>
   aiSuggestCommands: (projectId: string, description: string) => Promise<AiSuggestion[]>
   getOverviewTelemetry: () => Promise<OverviewTelemetry>
+  getProxyAppsStatus: () => Promise<ProxyAppStatus[]>
+  launchProxyApp: (id: string) => Promise<ProxyAppStatus[]>
+  quitProxyApp: (id: string) => Promise<ProxyAppStatus[]>
+  restartProxyApp: (id: string) => Promise<ProxyAppStatus[]>
+  getMagpieConfig: () => Promise<MagpieConfig>
+  setMagpieConfig: (endpoint: string) => Promise<MagpieConfig>
+  fetchMagpieQuotas: () => Promise<QuotaSnapshot>
 }
 
 export type ProjectBackend = AppBackend

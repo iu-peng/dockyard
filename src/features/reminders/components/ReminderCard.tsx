@@ -25,7 +25,7 @@ export function ReminderCard({ item, selected, busy, testing, testDisabled, onTe
   const next = item.nextAt === null ? state : formatTime(item.nextAt)
 
   return (
-    <article className={`project-row reminder-card${selected ? ' selected' : ''}`}>
+    <article className={`project-row reminder-card${selected ? ' selected' : ''}${!scheduled ? ' is-idle' : ''}`}>
       <button className="project-select" onClick={onEdit} disabled={busy} aria-label={`编辑 ${item.title}`} aria-expanded={selected}>
         <span className={`project-mark ${scheduled ? 'tone-mint' : 'tone-slate'}`} aria-hidden="true">{initial}</span>
         <span className="project-copy">

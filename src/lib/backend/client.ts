@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import type { Project, ScriptEntry } from '../../types'
-import type { AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject, OverviewTelemetry, ProjectLog } from './types'
+import type {
+  AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject,
+  MagpieConfig, OverviewTelemetry, ProjectLog, ProxyAppStatus, QuotaSnapshot,
+} from './types'
 import { fromWire } from './clipboard'
 
 export const backend: AppBackend = {
@@ -54,4 +57,11 @@ export const backend: AppBackend = {
   clearAiApiKey: () => invoke<AiSettings>('clear_ai_api_key'),
   aiSuggestCommands: (projectId, description) => invoke<AiSuggestion[]>('ai_suggest_commands', { id: projectId, description }),
   getOverviewTelemetry: () => invoke<OverviewTelemetry>('get_overview_telemetry'),
+  getProxyAppsStatus: () => invoke<ProxyAppStatus[]>('get_proxy_apps_status'),
+  launchProxyApp: (id) => invoke<ProxyAppStatus[]>('launch_proxy_app', { id }),
+  quitProxyApp: (id) => invoke<ProxyAppStatus[]>('quit_proxy_app', { id }),
+  restartProxyApp: (id) => invoke<ProxyAppStatus[]>('restart_proxy_app', { id }),
+  getMagpieConfig: () => invoke<MagpieConfig>('get_magpie_config'),
+  setMagpieConfig: (endpoint) => invoke<MagpieConfig>('set_magpie_config', { endpoint }),
+  fetchMagpieQuotas: () => invoke<QuotaSnapshot>('fetch_magpie_quotas'),
 }

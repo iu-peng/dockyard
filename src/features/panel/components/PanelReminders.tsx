@@ -41,11 +41,11 @@ export function PanelReminders({ items, loading, error, busy, update, query, onO
         : !visible.length ? <EmptyState icon={<Bell size={22} />}
           title={!isTauri ? '请在 Dockyard 桌面端查看提醒' : keyword ? '没有匹配的提醒' : '还没有提醒'}
           description="在主窗口管理提醒事项和重复时间。" />
-        : visible.map((item) => {
+        : <div className="panel-card-list">{visible.map((item) => {
           const status = item.nextAt !== null ? '待提醒' : item.enabled ? '已完成' : '已暂停'
           const detail = `${describeSchedule(item.schedule)} · ${item.nextAt === null ? status : formatTime(item.nextAt)}`
           return (
-            <article className="panel-project-card panel-reminder-card" key={item.id}>
+            <article className={`panel-project-card panel-reminder-card${item.nextAt === null ? ' is-idle' : ''}`} key={item.id}>
               <button type="button" className="panel-project-text" onClick={onOpen} aria-label={`在主窗口查看提醒：${item.title}`}>
                 <span className="panel-project-name">
                   <span className={`status-dot ${item.nextAt === null ? 'is-idle' : 'is-running'}`} title={status} />
@@ -84,7 +84,7 @@ export function PanelReminders({ items, loading, error, busy, update, query, onO
               </div>
             </article>
           )
-        })}
+        })}</div>}
       {deleting && <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(undefined) }}
         title="删除提醒？" description={`删除后将不再提醒「${deleting.title}」。`} confirmLabel="删除提醒"
         onConfirm={() => void update(() => reminders.remove(deleting.id))

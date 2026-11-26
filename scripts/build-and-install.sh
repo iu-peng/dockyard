@@ -30,10 +30,18 @@ APP_DST="/Applications/Dockyard.app"
 echo "==> 3/4 安装到 $APP_DST..."
 if pgrep -x dockyard >/dev/null 2>&1; then
   osascript -e 'tell application "Dockyard" to quit' 2>/dev/null || true
-  for _ in $(seq 1 20); do
+  for _ in $(seq 1 15); do
     pgrep -x dockyard >/dev/null 2>&1 || break
     sleep 0.2
   done
+  OLD_PIDS="$(pgrep -x dockyard || true)"
+  if [[ -n "$OLD_PIDS" ]]; then
+    echo "$OLD_PIDS" | xargs kill -TERM 2>/dev/null || true
+    for _ in $(seq 1 15); do
+      pgrep -x dockyard >/dev/null 2>&1 || break
+      sleep 0.2
+    done
+  fi
 fi
 
 rm -rf "$APP_DST"
@@ -41,7 +49,7 @@ cp -R "$APP_SRC" "$APP_DST"
 codesign --verify --deep --strict "$APP_DST"
 
 echo "==> 4/4 启动 Dockyard..."
-open "$APP_DST"
+env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" open "$APP_DST"
 
 echo "完成："
 echo "  - DMG: $ROOT_DIR/src-tauri/target/release/bundle/dmg/Dockyard_0.1.0_aarch64.dmg"

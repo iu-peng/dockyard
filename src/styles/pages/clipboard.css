@@ -21,10 +21,16 @@
 .clipboard-section-heading p { margin: 0; color: var(--muted); font-size: 11px; }
 .recent-heading { margin-top: 16px; }
 .clipboard-list { display: grid; gap: 9px; }
-.clipboard-item { display: flex; align-items: center; min-height: 70px; border: 1px solid var(--border-soft); background: var(--surface); border-radius: 15px; padding: 10px 13px; box-shadow: var(--shadow-sm); transition: transform .16s cubic-bezier(.22, 1, .36, 1), border-color .15s ease, background-color .15s ease, box-shadow .16s ease; }
-.clipboard-item:hover { transform: translateY(-1px); border-color: var(--border); background: var(--surface-raised); box-shadow: 0 8px 24px rgba(15, 23, 42, .07); }
-.clipboard-item.is-copied { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+.clipboard-item { display: flex; align-items: center; min-height: 70px; --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); border: 1px solid color-mix(in srgb, var(--card-c1) 22%, var(--border-soft)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 9%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 6%, var(--surface)) 100%); border-radius: 15px; padding: 10px 13px; box-shadow: var(--shadow-sm); transition: transform .16s cubic-bezier(.22, 1, .36, 1), border-color .15s ease, background .15s ease, box-shadow .16s ease; }
+.clipboard-item:nth-child(6n + 2) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.clipboard-item:nth-child(6n + 3) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.clipboard-item:nth-child(6n + 4) { --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); }
+.clipboard-item:nth-child(6n + 5) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.clipboard-item:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.clipboard-item:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--card-c1) 34%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 14%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 9%, var(--surface)) 100%); box-shadow: 0 8px 24px rgba(15, 23, 42, .07); }
 .pinned-list .clipboard-item { border-left: 3px solid var(--accent); }
+.pinned-list .clipboard-item:hover { border-left: 3px solid var(--accent); }
+.clipboard-item.is-copied { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)) 0%, color-mix(in srgb, var(--blue) 8%, var(--surface)) 100%); }
 .clipboard-copy-area { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 0; text-align: left; }
 .clipboard-kind-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); }
 .clipboard-thumbnail { width: 76px; height: 50px; object-fit: cover; border-radius: 9px; border: 1px solid var(--border); flex: 0 0 auto; }

@@ -1,0 +1,167 @@
+/* AI 额度页：按 AI 工具清晰分组 + 环形仪表盘大号剩余指标 + Google AI Pro 快捷入口 */
+.quotas-view { display: flex; flex-direction: column; min-height: 0; }
+.quotas-scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 24px 32px; display: flex; flex-direction: column; gap: 22px; }
+.quotas-live-section, .quotas-desktop-notice, .quotas-benefits-section { max-width: 1240px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+/* 顶部摘要卡片条 */
+.quotas-summary-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.quotas-stat-card { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-radius: 13px; --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); border: 1px solid color-mix(in srgb, var(--card-c1) 22%, var(--border-soft)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 9%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 6%, var(--surface)) 100%); box-shadow: var(--shadow-sm); min-width: 0; }
+.quotas-stat-card:nth-child(6n + 2) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.quotas-stat-card:nth-child(6n + 3) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.quotas-stat-card:nth-child(6n + 4) { --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); }
+.quotas-stat-card:nth-child(6n + 5) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.quotas-stat-card:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.quotas-stat-card > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.quotas-stat-card small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quotas-stat-card strong { font-size: 13px; font-weight: 680; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quotas-stat-icon { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.quotas-stat-icon.is-blue { background: var(--blue-soft); color: var(--blue); }
+.quotas-stat-icon.is-mint { background: var(--accent-soft); color: var(--accent); }
+.quotas-stat-icon.is-amber { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); }
+.quotas-stat-icon.is-muted { background: var(--surface-soft); color: var(--muted); }
+
+/* 搜索与工具筛选胶囊 */
+.quotas-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.quotas-toolbar .search-field { flex: 0 1 260px; min-width: 180px; }
+.quotas-tool-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.quotas-tool-pill { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text-secondary); font-size: 11.5px; font-weight: 560; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.quotas-tool-pill:hover { border-color: var(--border-control); background: var(--surface-hover); color: var(--text); }
+.quotas-tool-pill.is-active { background: var(--text); border-color: var(--text); color: var(--window); }
+.quotas-tool-pill span { font-size: 10.5px; opacity: .75; font-variant-numeric: tabular-nums; }
+.quotas-tool-pill.is-warning-pill:not(.is-active) { border-color: color-mix(in srgb, var(--amber) 35%, transparent); color: var(--amber); }
+.quotas-pill-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+
+/* 柔和色标（复用 tokens.css 六色调） */
+.quotas-pill-dot.tone-mint, .quota-tool-avatar.tone-mint { background: var(--tone-mint-bg); color: var(--tone-mint-fg); border-color: var(--tone-mint-bd); }
+.quotas-pill-dot.tone-blue, .quota-tool-avatar.tone-blue { background: var(--tone-blue-bg); color: var(--tone-blue-fg); border-color: var(--tone-blue-bd); }
+.quotas-pill-dot.tone-amber, .quota-tool-avatar.tone-amber { background: var(--tone-amber-bg); color: var(--tone-amber-fg); border-color: var(--tone-amber-bd); }
+.quotas-pill-dot.tone-violet, .quota-tool-avatar.tone-violet { background: var(--tone-violet-bg); color: var(--tone-violet-fg); border-color: var(--tone-violet-bd); }
+.quotas-pill-dot.tone-rose, .quota-tool-avatar.tone-rose { background: var(--tone-rose-bg); color: var(--tone-rose-fg); border-color: var(--tone-rose-bd); }
+.quotas-pill-dot.tone-slate, .quota-tool-avatar.tone-slate { background: var(--tone-slate-bg); color: var(--tone-slate-fg); border-color: var(--tone-slate-bd); }
+.quotas-pill-dot.tone-mint { background: var(--tone-mint-fg); }
+.quotas-pill-dot.tone-blue { background: var(--tone-blue-fg); }
+.quotas-pill-dot.tone-amber { background: var(--tone-amber-fg); }
+.quotas-pill-dot.tone-violet { background: var(--tone-violet-fg); }
+.quotas-pill-dot.tone-rose { background: var(--tone-rose-fg); }
+.quotas-pill-dot.tone-slate { background: var(--tone-slate-fg); }
+
+.quotas-info-banner { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--blue) 26%, transparent); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); color: var(--text-secondary); font-size: 11.5px; line-height: 1.45; }
+.quotas-info-banner svg { flex: 0 0 auto; color: var(--blue); }
+.quotas-info-banner strong { color: var(--text); font-weight: 650; }
+
+.quotas-error-banner { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--red) 34%, transparent); background: color-mix(in srgb, var(--red) 9%, var(--surface)); color: var(--text); font-size: 12px; }
+.quotas-error-banner svg { flex: 0 0 auto; margin-top: 2px; color: var(--red); }
+.quotas-error-banner strong { display: block; font-size: 12.5px; font-weight: 650; margin-bottom: 3px; }
+.quotas-error-banner p { margin: 0; color: var(--text-secondary); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+
+/* 按 AI 工具分组容器：明确边界与色标区分 */
+.quotas-groups-list { display: flex; flex-direction: column; gap: 16px; }
+.quota-tool-group { padding: 14px 16px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-soft); display: flex; flex-direction: column; gap: 12px; }
+.quota-tool-group.is-google-group { border-color: color-mix(in srgb, var(--accent) 36%, var(--border)); }
+
+.quota-tool-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft); }
+.quota-tool-group-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.quota-tool-avatar { width: 28px; height: 28px; border-radius: 8px; border: 1px solid transparent; font-size: 12.5px; font-weight: 720; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.quota-tool-name-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.quota-tool-name-row h2 { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.015em; }
+.quota-tool-count { height: 20px; padding: 0 7px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border-soft); color: var(--text-secondary); font-size: 10.5px; font-weight: 560; display: inline-flex; align-items: center; }
+.quota-tool-alert-badge { height: 20px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 15%, var(--surface)); border: 1px solid color-mix(in srgb, var(--amber) 34%, transparent); color: var(--amber); font-size: 10.5px; font-weight: 620; display: inline-flex; align-items: center; }
+.quota-tool-summary { font-size: 12px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.quota-tool-summary.is-healthy { color: var(--accent); }
+.quota-tool-summary.is-warning { color: var(--amber); }
+.quota-tool-summary.is-critical { color: var(--red); }
+
+/* 分组内账号卡片网格 */
+.quota-accounts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; align-items: stretch; }
+.quota-accounts-grid.is-single-account { grid-template-columns: minmax(0, 1fr); }
+
+.quota-account-card { padding: 13px 14px; border-radius: 13px; --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); border: 1px solid color-mix(in srgb, var(--card-c1) 20%, var(--border-soft)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 8%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 5%, var(--surface)) 100%); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+.quota-account-card:nth-child(6n + 2) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.quota-account-card:nth-child(6n + 3) { --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); }
+.quota-account-card:nth-child(6n + 4) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.quota-account-card:nth-child(6n + 5) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.quota-account-card:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.quota-account-card.has-error { border-color: color-mix(in srgb, var(--red) 34%, var(--border-soft)); }
+
+.quota-account-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.quota-account-user { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 160px; }
+.quota-user-icon { color: var(--muted); flex: 0 0 auto; }
+.quota-account-user strong { font-size: 12.5px; font-weight: 640; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quota-account-tags { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; max-width: 100%; }
+
+.quota-badge { height: 20px; max-width: 240px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 560; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quota-badge.is-plan { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); }
+.quota-badge.is-balance { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 28%, transparent); color: var(--blue); font-variant-numeric: tabular-nums; }
+
+.quota-entry-error { display: flex; align-items: flex-start; gap: 6px; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--red) 10%, var(--surface-soft)); color: var(--red); font-size: 11.5px; line-height: 1.4; word-break: break-word; }
+.quota-entry-error svg { flex: 0 0 auto; margin-top: 2px; }
+
+/* 环形仪表盘 + 大号剩余数字子指标块 */
+.quota-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px; }
+.quota-metrics-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+
+.quota-metric-tile { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--border-soft); background: var(--surface-soft); min-width: 0; }
+.quota-metric-tile.is-warning { border-color: color-mix(in srgb, var(--amber) 28%, var(--border-soft)); background: color-mix(in srgb, var(--amber) 5%, var(--surface-soft)); }
+.quota-metric-tile.is-critical { border-color: color-mix(in srgb, var(--red) 32%, var(--border-soft)); background: color-mix(in srgb, var(--red) 6%, var(--surface-soft)); }
+.quota-metric-tile.is-aside { opacity: .88; }
+
+.quota-ring { position: relative; width: 48px; height: 48px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+.quota-ring svg { display: block; }
+.quota-ring-track { fill: none; stroke: var(--border); }
+.quota-ring-fill { fill: none; stroke-linecap: round; transition: stroke-dashoffset .25s ease; }
+.quota-ring.is-healthy .quota-ring-fill { stroke: var(--accent); }
+.quota-ring.is-warning .quota-ring-fill { stroke: var(--amber); }
+.quota-ring.is-critical .quota-ring-fill { stroke: var(--red); }
+.quota-ring.is-neutral .quota-ring-fill { stroke: var(--blue); }
+.quota-ring-label { position: absolute; font-size: 11px; font-weight: 720; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.quota-ring-infinity { border-radius: 50%; border: 3px solid var(--accent); color: var(--accent); }
+
+.quota-metric-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.quota-metric-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.quota-metric-name { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.quota-status-pill { height: 18px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 620; display: inline-flex; align-items: center; flex: 0 0 auto; }
+.quota-status-pill.is-healthy { background: var(--accent-soft); color: var(--accent); }
+.quota-status-pill.is-warning { background: color-mix(in srgb, var(--amber) 15%, transparent); color: var(--amber); }
+.quota-status-pill.is-critical { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+.quota-status-pill.is-neutral { background: var(--surface); border: 1px solid var(--border-soft); color: var(--text-secondary); }
+
+.quota-metric-figure { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.quota-metric-figure strong { font-size: 17px; font-weight: 740; color: var(--text); letter-spacing: -.025em; line-height: 1.15; }
+.quota-metric-figure span { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+.quota-metric-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quota-reset-chip { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary); }
+
+.quota-text-rows { display: flex; flex-direction: column; gap: 6px; }
+.quota-text-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; background: var(--surface-soft); border: 1px solid var(--border-soft); font-size: 11.5px; }
+.quota-text-row-name { color: var(--text-secondary); font-weight: 560; }
+.quota-empty-windows { margin: 0; font-size: 11.5px; color: var(--muted); }
+
+/* 底部 Google AI Pro 其余福利快捷入口 */
+.quotas-section-head h2 { margin: 0 0 3px; font-size: 14px; font-weight: 680; color: var(--text); }
+.quotas-section-head p { margin: 0; font-size: 12px; color: var(--muted); }
+
+.quotas-benefits-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.quota-benefit-card { text-align: left; padding: 13px 14px; border-radius: 13px; --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); border: 1px solid color-mix(in srgb, var(--card-c1) 22%, var(--border-soft)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 9%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 6%, var(--surface)) 100%); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: border-color .16s ease, background .16s ease, transform .15s ease; }
+.quota-benefit-card:nth-child(6n + 2) { --card-c1: var(--blue); --card-c2: var(--tone-violet-fg); }
+.quota-benefit-card:nth-child(6n + 3) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.quota-benefit-card:nth-child(6n + 4) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.quota-benefit-card:nth-child(6n + 5) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.quota-benefit-card:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
+.quota-benefit-card:hover { border-color: color-mix(in srgb, var(--card-c1) 34%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 14%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 9%, var(--surface)) 100%); transform: translateY(-1px); }
+.quota-benefit-card:active { transform: translateY(0); }
+
+.quota-benefit-top { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
+.quota-benefit-icon { width: 22px; height: 22px; border-radius: 7px; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.quota-benefit-category { font-weight: 560; color: var(--text-secondary); }
+.quota-benefit-status { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--muted); font-size: 10px; white-space: nowrap; }
+.quota-benefit-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--text); }
+.quota-benefit-title svg { color: var(--muted); flex: 0 0 auto; }
+.quota-benefit-desc { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+
+.quotas-endpoint-body { display: flex; flex-direction: column; gap: 8px; }
+.quotas-endpoint-hint { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.quotas-endpoint-hint code { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--text-secondary); }
+.quotas-endpoint-error { margin: 0; font-size: 11.5px; color: var(--red); }
+.quotas-dialog-spacer { flex: 1; }

@@ -6,6 +6,8 @@ mod models;
 mod process;
 mod project_commands;
 mod preview;
+mod proxy_apps;
+mod quotas;
 mod scanner;
 mod reminders;
 mod services;
@@ -317,6 +319,68 @@ fn get_overview_telemetry(app: AppHandle) -> Result<telemetry::OverviewTelemetry
     let state = app.state::<AppState>();
     let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
     telemetry::collect_overview_telemetry(&conn, &state.runtime, &state.data_dir)
+}
+
+#[tauri::command]
+async fn get_proxy_apps_status() -> Result<Vec<proxy_apps::ProxyAppStatusDto>, String> {
+    tauri::async_runtime::spawn_blocking(proxy_apps::list_statuses)
+        .await
+        .map_err(|error| format!("读取代理应用状态失败：{error}"))?
+}
+
+#[tauri::command]
+async fn launch_proxy_app(id: String) -> Result<Vec<proxy_apps::ProxyAppStatusDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || proxy_apps::launch(&id))
+        .await
+        .map_err(|error| format!("启动应用失败：{error}"))?
+}
+
+#[tauri::command]
+async fn quit_proxy_app(id: String) -> Result<Vec<proxy_apps::ProxyAppStatusDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || proxy_apps::quit(&id))
+        .await
+        .map_err(|error| format!("退出应用失败：{error}"))?
+}
+
+#[tauri::command]
+async fn restart_proxy_app(id: String) -> Result<Vec<proxy_apps::ProxyAppStatusDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || proxy_apps::restart(&id))
+        .await
+        .map_err(|error| format!("重启应用失败：{error}"))?
+}
+
+fn read_magpie_endpoint(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+    let saved = db::get_setting(&conn, quotas::MAGPIE_ENDPOINT_SETTING)?;
+    Ok(saved
+        .as_deref()
+        .and_then(|value| quotas::normalize_endpoint(value).ok())
+        .unwrap_or_else(|| quotas::DEFAULT_MAGPIE_ENDPOINT.to_string()))
+}
+
+#[tauri::command]
+fn get_magpie_config(app: AppHandle) -> Result<quotas::MagpieConfigDto, String> {
+    Ok(quotas::MagpieConfigDto {
+        endpoint: read_magpie_endpoint(&app)?,
+    })
+}
+
+#[tauri::command]
+fn set_magpie_config(app: AppHandle, endpoint: String) -> Result<quotas::MagpieConfigDto, String> {
+    let normalized = quotas::normalize_endpoint(&endpoint)?;
+    {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+        db::set_setting(&conn, quotas::MAGPIE_ENDPOINT_SETTING, &normalized)?;
+    }
+    Ok(quotas::MagpieConfigDto { endpoint: normalized })
+}
+
+#[tauri::command]
+async fn fetch_magpie_quotas(app: AppHandle) -> Result<quotas::QuotaSnapshotDto, String> {
+    let endpoint = read_magpie_endpoint(&app)?;
+    quotas::fetch_quotas(&endpoint).await
 }
 
 #[tauri::command]
@@ -818,6 +882,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
             get_overview_telemetry,
+            get_proxy_apps_status,
+            launch_proxy_app,
+            quit_proxy_app,
+            restart_proxy_app,
+            get_magpie_config,
+            set_magpie_config,
+            fetch_magpie_quotas,
             scan_services,
             stop_service,
             get_project_scripts,

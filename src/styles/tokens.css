@@ -57,6 +57,7 @@
   --log-dim: #78808e;
   --log-command: #eef1f6;
   --log-accent: #30d18c;
+  --console-drawer-bg: rgba(12, 13, 16, .68);
 }
 
 :root[data-theme="light"] {
@@ -101,6 +102,7 @@
   --log-dim: #6e7685;
   --log-command: #1c1e21;
   --log-accent: #0f8b66;
+  --console-drawer-bg: rgba(15, 23, 42, .06);
   --tone-mint-fg: #0b7d5b; --tone-mint-bg: rgba(15, 139, 102, .10); --tone-mint-bd: rgba(15, 139, 102, .22);
   --tone-blue-fg: #0066d6; --tone-blue-bg: rgba(0, 122, 255, .10); --tone-blue-bd: rgba(0, 122, 255, .22);
   --tone-amber-fg: #a15c0a; --tone-amber-bg: rgba(180, 105, 14, .10); --tone-amber-bd: rgba(180, 105, 14, .22);
@@ -126,7 +128,7 @@
     --ansi-black: #424955; --ansi-red: #c42b23; --ansi-green: #0c7858; --ansi-yellow: #8f560d;
     --ansi-blue: #0062cc; --ansi-magenta: #6d47b8; --ansi-cyan: #0b7275; --ansi-white: #2d333d;
     --log-bg: #f8f9fb; --log-border: rgba(15, 23, 42, .09); --log-text: #3e4552; --log-dim: #6e7685;
-    --log-command: #1c1e21; --log-accent: #0f8b66;
+    --log-command: #1c1e21; --log-accent: #0f8b66; --console-drawer-bg: rgba(15, 23, 42, .06);
     --tone-mint-fg: #0b7d5b; --tone-mint-bg: rgba(15, 139, 102, .10); --tone-mint-bd: rgba(15, 139, 102, .22);
     --tone-blue-fg: #0066d6; --tone-blue-bg: rgba(0, 122, 255, .10); --tone-blue-bd: rgba(0, 122, 255, .22);
     --tone-amber-fg: #a15c0a; --tone-amber-bg: rgba(180, 105, 14, .10); --tone-amber-bd: rgba(180, 105, 14, .22);

@@ -25,19 +25,29 @@
 .project-list .inline-empty { grid-column: 1 / -1; }
 .project-row {
   display: flex; flex-direction: column; align-items: stretch; gap: 12px;
-  padding: 14px 15px; border: 1px solid var(--border-soft); border-radius: 16px;
-  background: var(--surface); box-shadow: var(--shadow-sm);
-  transition: background-color .16s ease, border-color .16s ease, box-shadow .18s ease;
+  padding: 14px 15px; border-radius: 16px;
+  --card-c1: var(--blue); --card-c2: var(--tone-violet-fg);
+  border: 1px solid color-mix(in srgb, var(--card-c1) 22%, var(--border-soft));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 9%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 6%, var(--surface)) 100%);
+  box-shadow: var(--shadow-sm);
+  transition: background .16s ease, border-color .16s ease, box-shadow .18s ease;
   position: relative; overflow: hidden;
 }
+.project-row:nth-child(6n + 2) { --card-c1: var(--tone-violet-fg); --card-c2: var(--tone-rose-fg); }
+.project-row:nth-child(6n + 3) { --card-c1: var(--amber); --card-c2: var(--accent); }
+.project-row:nth-child(6n + 4) { --card-c1: var(--accent); --card-c2: var(--blue); }
+.project-row:nth-child(6n + 5) { --card-c1: var(--tone-rose-fg); --card-c2: var(--amber); }
+.project-row:nth-child(6n + 6) { --card-c1: var(--ansi-cyan); --card-c2: var(--tone-violet-fg); }
 .spotlight-card::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
   opacity: 0; transition: opacity .24s ease;
   background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%);
 }
 .spotlight-card:hover::before { opacity: 1; }
-.project-row.is-live-card { border-color: color-mix(in srgb, var(--accent) 26%, var(--border-soft)); }
-.project-row:hover { border-color: var(--border); background: var(--surface-raised); box-shadow: 0 12px 30px rgba(15, 23, 42, .09); }
+.project-row:hover { border-color: color-mix(in srgb, var(--card-c1) 34%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--card-c1) 14%, var(--surface)) 0%, color-mix(in srgb, var(--card-c2) 9%, var(--surface)) 100%); box-shadow: 0 12px 30px rgba(15, 23, 42, .09); }
+.project-row.is-live-card { border-color: color-mix(in srgb, var(--accent) 42%, var(--border-soft)); }
+.project-row.is-live-card:hover { border-color: color-mix(in srgb, var(--accent) 56%, var(--border)); }
+.project-row.is-config-card { border-color: color-mix(in srgb, var(--amber) 34%, var(--border-soft)); }
 .live-wave-wrap { display: inline-flex; align-items: center; margin-left: 2px; }
 .project-row.selected { border-color: var(--text); box-shadow: 0 0 0 1.5px var(--text), 0 12px 30px rgba(15, 23, 42, .10); }
 .project-row.is-pinned { border-color: color-mix(in srgb, var(--accent) 36%, var(--border-soft)); }

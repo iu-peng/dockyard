@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as Switch from '@radix-ui/react-switch'
 import {
-  Activity, ArrowRight, Battery, BatteryCharging, Bell, Check, Clipboard, Clock3, Copy, Cpu, FolderKanban, Globe, HardDrive, Laptop, NotebookPen, RefreshCw, Sparkles, Wifi,
+  Activity, ArrowRight, Battery, BatteryCharging, Bell, Check, Clipboard, Clock3, Copy, Cpu, FolderKanban, Globe, HardDrive, Laptop, LoaderCircle, NotebookPen, RefreshCw, RotateCw, Shield, Sparkles, Wifi,
 } from 'lucide-react'
 import { motion } from 'motion/react'
-import { Button } from '../../components/ui'
+import { Button, IconButton } from '../../components/ui'
 import { LiveWaveBars, RollingNumber, SPRING_SMOOTH } from '../../components/ui/MotionPrimitives'
+import { proxyAppStatusText, useProxyApps } from '../../hooks/useProxyApps'
 import type { AppBackend, OverviewTelemetry } from '../../lib/backend'
 import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../../types'
 import { AreaLineChart, LollipopChart, MultiSegmentBar, RoundedBarChart, type CpuPoint } from './components/TelemetryCharts'
@@ -132,6 +134,7 @@ export default function OverviewPage({
   const [telemetry, setTelemetry] = useState<OverviewTelemetry | null>(() => (backend ? null : demoTelemetry(projects, clipboardItems)))
   const [refreshing, setRefreshing] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [proxyRefresh, setProxyRefresh] = useState(0)
   const [cpuSeries, setCpuSeries] = useState<CpuPoint[]>(() =>
     backend
       ? []
@@ -172,7 +175,10 @@ export default function OverviewPage({
     const run = async () => { if (active) await sampleNow() }
     void run()
     const timer = window.setInterval(() => {
-      if (active && document.visibilityState === 'visible') void sampleNow()
+      if (active && document.visibilityState === 'visible') {
+        void sampleNow()
+        setProxyRefresh((value) => value + 1)
+      }
     }, 3000)
     return () => { active = false; window.clearInterval(timer) }
   }, [backend, sampleNow])
@@ -180,6 +186,7 @@ export default function OverviewPage({
   const handleRefresh = async () => {
     if (!backend) return
     setRefreshing(true)
+    setProxyRefresh((value) => value + 1)
     try { await sampleNow() } finally { setRefreshing(false) }
   }
 
@@ -201,6 +208,12 @@ export default function OverviewPage({
   )
 
   const data = telemetry ?? demoTelemetry(projects, clipboardItems)
+  const proxyApps = useProxyApps({
+    proxy: data.network.proxy,
+    refreshSignal: proxyRefresh,
+    onFeedback: notify,
+    backend,
+  })
   const totalActivity = data.dailyActivity.reduce((sum, item) => sum + item.value, 0)
   const avgActivity = Math.round(totalActivity / Math.max(1, data.dailyActivity.length))
   const totalRuntimeMins = data.dailyRuntimeMinutes.reduce((sum, item) => sum + item.value, 0)
@@ -294,7 +307,7 @@ export default function OverviewPage({
 
           <div className="overview-bento">
             <div className="overview-charts-col">
-              <motion.article className="bento-chart-card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.02 }}>
+              <motion.article className="bento-chart-card bento-card-cpu" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.02 }}>
                 <div className="bento-chart-meta">
                   <div className="bento-chart-tag is-blue"><Cpu size={13} /><span>CPU 实时负载</span></div>
                   <div className="bento-chart-number">
@@ -306,7 +319,7 @@ export default function OverviewPage({
                 <AreaLineChart data={cpuSeries.length ? cpuSeries : [{ label: '现在', value: data.cpuPercent }]} />
               </motion.article>
 
-              <motion.article className="bento-battery-card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.06 }}>
+              <motion.article className="bento-battery-card bento-card-battery" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.06 }}>
                 <div className="battery-card-left">
                   <div className="bento-chart-tag is-mint">
                     {data.battery?.state === 'charging' ? <BatteryCharging size={14} /> : <Battery size={14} />}
@@ -345,19 +358,90 @@ export default function OverviewPage({
               </motion.article>
             </div>
 
-            <motion.section className="bento-panel" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.05 }}>
-              <MultiSegmentBar
-                title={`物理内存（${data.memory.usedPercent.toFixed(0)}% 已用）`}
-                summary={`${formatBytes(data.memory.totalBytes - data.memory.freeBytes)} / ${formatBytes(data.memory.totalBytes)}`}
-                segments={memSegments}
-              />
-              <div className="bento-divider" />
-              <MultiSegmentBar
-                title={`本机磁盘存储（${data.disk.usedPercent.toFixed(0)}% 已用${diskLow ? ' · 空间偏紧' : ''}）`}
-                summary={`${formatDiskBytes(data.disk.usedBytes)} / ${formatDiskBytes(data.disk.totalBytes)}`}
-                segments={diskSegments}
-              />
-            </motion.section>
+            <div className="overview-charts-col">
+              <motion.section className="bento-panel bento-proxy-card" aria-label="代理启动" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.04 }}>
+                <div className="bento-proxy-head">
+                  <div className="bento-chart-tag is-mint">
+                    <Shield size={13} />
+                    <span>代理启动</span>
+                  </div>
+                  <span className={`bento-proxy-badge ${data.network.proxy.enabled ? 'is-on' : 'is-off'}`}>
+                    <span className="bento-proxy-dot" aria-hidden="true" />
+                    {data.network.proxy.enabled ? `系统代理 ${data.network.proxy.summary}` : '系统代理未开启'}
+                  </span>
+                </div>
+                <div className="bento-proxy-list">
+                  {proxyApps.apps.map((app) => {
+                    const busy = proxyApps.busyById[app.id]
+                    const switchDisabled = !proxyApps.available || !app.installed || Boolean(busy) || (!app.running && !data.network.proxy.enabled)
+                    const switchTitle = !proxyApps.available
+                      ? '仅 Dockyard 桌面端支持'
+                      : !app.installed
+                        ? `未在 /Applications 中找到 ${app.name}`
+                        : !app.running && !data.network.proxy.enabled
+                          ? '请先开启系统代理后再启动'
+                          : app.running
+                            ? `关闭以优雅退出 ${app.name}`
+                            : `开启以代理启动 ${app.name}`
+                    return (
+                      <div key={app.id} className="bento-proxy-row">
+                        <div className="bento-proxy-info">
+                          <span
+                            className={`status-dot ${busy ? 'is-busy' : app.running ? 'is-running' : 'is-idle'}`}
+                            aria-hidden="true"
+                          />
+                          <strong>{app.name}</strong>
+                          <span>{proxyAppStatusText(app, busy)}</span>
+                        </div>
+                        <div className="bento-proxy-controls">
+                          {busy === 'restarting' || (app.running && !busy) ? (
+                            <IconButton
+                              label={`以代理重启 ${app.name}`}
+                              disabled={!proxyApps.available || !data.network.proxy.enabled || Boolean(busy)}
+                              onClick={() => void proxyApps.handleRestart(app)}
+                              title={data.network.proxy.enabled ? `以当前系统代理重启 ${app.name}` : '请先开启系统代理'}
+                            >
+                              <RotateCw size={13} className={busy === 'restarting' ? 'spin bento-proxy-spin-icon' : undefined} />
+                            </IconButton>
+                          ) : busy ? (
+                            <span className="bento-proxy-spinner-slot" aria-hidden="true">
+                              <LoaderCircle size={13} className="spin bento-proxy-spin-icon" />
+                            </span>
+                          ) : null}
+                          <Switch.Root
+                            className="switch-root bento-proxy-switch"
+                            checked={app.running}
+                            disabled={switchDisabled}
+                            onCheckedChange={(checked) => void proxyApps.handleToggle(app, checked)}
+                            aria-label={`${app.name} 运行开关`}
+                            title={switchTitle}
+                          >
+                            <Switch.Thumb className="switch-thumb" />
+                          </Switch.Root>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                {!proxyApps.available && (
+                  <p className="bento-proxy-note">浏览器预览模式仅展示状态，请在 Dockyard 桌面端使用代理启动。</p>
+                )}
+              </motion.section>
+
+              <motion.section className="bento-panel bento-card-memory" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.07 }}>
+                <MultiSegmentBar
+                  title={`物理内存（${data.memory.usedPercent.toFixed(0)}% 已用）`}
+                  summary={`${formatBytes(data.memory.totalBytes - data.memory.freeBytes)} / ${formatBytes(data.memory.totalBytes)}`}
+                  segments={memSegments}
+                />
+                <div className="bento-divider" />
+                <MultiSegmentBar
+                  title={`本机磁盘存储（${data.disk.usedPercent.toFixed(0)}% 已用${diskLow ? ' · 空间偏紧' : ''}）`}
+                  summary={`${formatDiskBytes(data.disk.usedBytes)} / ${formatDiskBytes(data.disk.totalBytes)}`}
+                  segments={diskSegments}
+                />
+              </motion.section>
+            </div>
           </div>
         </section>
 
@@ -373,7 +457,7 @@ export default function OverviewPage({
 
           <div className="overview-bento">
             <div className="overview-charts-col">
-              <motion.article className="bento-chart-card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.1 }}>
+              <motion.article className="bento-chart-card bento-card-activity" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.1 }}>
                 <div className="bento-chart-meta">
                   <div className="bento-chart-tag is-rose"><Activity size={13} /><span>工作台活跃</span></div>
                   <div className="bento-chart-number">
@@ -385,7 +469,7 @@ export default function OverviewPage({
                 <LollipopChart data={data.dailyActivity} unit="次" />
               </motion.article>
 
-              <motion.article className="bento-chart-card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.14 }}>
+              <motion.article className="bento-chart-card bento-card-runtime" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.14 }}>
                 <div className="bento-chart-meta">
                   <div className="bento-chart-tag is-amber"><Clock3 size={13} /><span>项目运行</span></div>
                   <div className="bento-chart-number">
@@ -398,7 +482,7 @@ export default function OverviewPage({
               </motion.article>
             </div>
 
-            <motion.section className="bento-panel" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.12 }}>
+            <motion.section className="bento-panel bento-card-workspace" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SMOOTH, delay: 0.12 }}>
               <MultiSegmentBar
                 title="应用数据目录占用"
                 summary={formatBytes(data.storage.totalBytes)}

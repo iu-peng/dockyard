@@ -49,7 +49,7 @@ export const ProjectCard = memo(function ProjectCard({
       transition={SPRING_SMOOTH}
       whileHover={{ y: -2 }}
       onPointerMove={updateSpotlight}
-      className={cn('project-row spotlight-card', selected && 'selected', project.pinned && 'is-pinned', isRunning && 'is-live-card')}
+      className={cn('project-row spotlight-card', selected && 'selected', project.pinned && 'is-pinned', isRunning && 'is-live-card', !project.runnable && !busy && 'is-config-card')}
     >
       <button className="project-select" aria-pressed={selected} onClick={() => onSelect(project)}>
         <ProjectMark project={project} />

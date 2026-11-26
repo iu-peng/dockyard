@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowRight, Bell, CircleStop, Clipboard, FolderKanban, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Play, Radio, Search, Settings, Sun,
+  ArrowRight, Bell, CircleStop, Clipboard, FolderKanban, Gauge, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Play, Radio, Search, Settings, Sun,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '../../lib/cn'
@@ -57,6 +57,7 @@ export function CommandPalette({
       { id: 'overview', title: '概览仪表盘', subtitle: '本机运行时间、CPU 内存与工作台图表', icon: <LayoutDashboard size={15} /> },
       { id: 'projects', title: '项目管理', subtitle: `${projects.length} 个本地项目`, icon: <FolderKanban size={15} /> },
       { id: 'services', title: '本地服务', subtitle: '查看本机监听端口与进程', icon: <Radio size={15} /> },
+      { id: 'quotas', title: 'AI 额度', subtitle: '查看 Magpie 额度与 Google AI Pro 福利入口', icon: <Gauge size={15} /> },
       { id: 'clipboard', title: '剪切板历史', subtitle: `${clipboardItems.length} 条记录`, icon: <Clipboard size={15} /> },
       { id: 'memos', title: '备忘录', subtitle: `${memos.length} 条本地笔记`, icon: <NotebookPen size={15} /> },
       { id: 'reminders', title: '通知提醒', subtitle: '定时与周期提醒', icon: <Bell size={15} /> },

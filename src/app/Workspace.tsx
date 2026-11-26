@@ -3,6 +3,7 @@ import ClipboardPage from '../features/clipboard/ClipboardPage'
 import MemosPage from '../features/memos/MemosPage'
 import OverviewPage from '../features/overview/OverviewPage'
 import ProjectsPage from '../features/projects/ProjectsPage'
+import QuotasPage from '../features/quotas/QuotasPage'
 import ServicesPage from '../features/services/ServicesPage'
 import RemindersPage from '../features/reminders/RemindersPage'
 import SettingsPage from '../features/settings/SettingsPage'
@@ -69,6 +70,7 @@ export function Workspace(props: WorkspaceProps) {
     )
   }
   if (view === 'services') return <ServicesPage notify={notify} />
+  if (view === 'quotas') return <QuotasPage backend={backend} notify={notify} />
   if (view === 'clipboard') {
     return (
       <ClipboardPage
