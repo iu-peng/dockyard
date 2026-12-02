@@ -40,7 +40,7 @@ Dockyard 是 Tauri 2 桌面应用，前端与 Rust 后端通过 IPC 通信，数
 | 剪切板 | 模拟条目 | `NSPasteboard` 轮询 + SQLite |
 | 备忘录 | 内存原型，可导出 Markdown | 仍是内存原型；导出写应用数据目录 |
 | 通知提醒 | 模拟后端 | 排程器 + macOS 通知/置顶弹窗 |
-| 工具集（PDF 合并） | `pdf-lib` + `pdfjs-dist` + OFD 本地解析与实时预览 + Blob 下载 | 本地合并与实时预览 + 系统保存弹窗 + Rust `save_pdf_file` 写盘 |
+| 工具集（PDF 合并） | `pdf-lib` + `pdfjs-dist` + OFD 本地解析与实时预览 + Blob 下载 / 浏览器打印 | 本地合并、实时预览、Finder 拖放导入、Apple Vision 离线 OCR、系统保存弹窗写盘与 macOS CUPS 打印（`list_printers` / `print_pdf_file`） |
 | 设置 | 部分占位 | 扫描目录、忽略项目、DeepSeek Key、主题 |
 | 菜单栏面板 | 原型浮层 | 独立原生窗口 |
 

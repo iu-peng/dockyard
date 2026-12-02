@@ -4,6 +4,7 @@ mod clipboard;
 mod db;
 mod models;
 mod ocr;
+mod printer;
 mod process;
 mod project_commands;
 mod preview;
@@ -752,6 +753,31 @@ fn encode_base64(input: &[u8]) -> String {
     out
 }
 
+/// 读取当前系统已配置的打印机列表。
+#[tauri::command]
+async fn list_printers() -> Result<Vec<printer::PrinterInfoDto>, String> {
+    tauri::async_runtime::spawn_blocking(printer::list_printers)
+        .await
+        .map_err(|error| format!("读取打印机列表任务异常：{error}"))?
+}
+
+/// 读取指定打印机的真实硬件能力（纸张尺寸、彩色支持、自动双面）。
+#[tauri::command]
+async fn get_printer_capabilities(printer: String) -> Result<printer::PrinterCapabilitiesDto, String> {
+    tauri::async_runtime::spawn_blocking(move || printer::get_printer_capabilities(&printer))
+        .await
+        .map_err(|error| format!("读取打印机能力任务异常：{error}"))?
+}
+
+/// 将前端合并好的 PDF（Base64）按用户配置提交到系统打印队列。
+#[tauri::command]
+async fn print_pdf_file(base64: String, options: printer::PrintPdfOptions) -> Result<String, String> {
+    let bytes = decode_base64(&base64)?;
+    tauri::async_runtime::spawn_blocking(move || printer::print_pdf_bytes(&bytes, options))
+        .await
+        .map_err(|error| format!("打印任务异常：{error}"))?
+}
+
 /// 使用 macOS 系统 Vision 框架离线识别图片文本，供前端发票金额统计使用。
 #[tauri::command]
 async fn ocr_image_text(base64: String) -> Result<String, String> {
@@ -1109,6 +1135,9 @@ pub fn run() {
             save_pdf_file,
             ocr_image_text,
             read_tool_files,
+            list_printers,
+            get_printer_capabilities,
+            print_pdf_file,
             reminders::get_reminders,
             reminders::preview_reminder,
             reminders::save_reminder,

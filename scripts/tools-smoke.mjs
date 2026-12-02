@@ -318,6 +318,7 @@ try {
   await desktopPage.addInitScript(() => {
     let nextId = 1
     window.__DOCKYARD_TOOLS_SAVED__ = []
+    window.__DOCKYARD_TOOLS_PRINTED__ = []
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' } },
@@ -341,6 +342,39 @@ try {
         }
         if (command === 'ocr_image_text') {
           return Promise.resolve('电子发票（普通发票）\n价税合计（大写）壹拾肆元伍角捌分 （小写）¥14.58')
+        }
+        if (command === 'list_printers') {
+          return Promise.resolve([
+            { name: '_172_16_254_35', displayName: '172.16.254.35', isDefault: true, status: 'disabled' },
+            { name: 'HP_Laser_MFP_323sdnw_18_BC_8B_', displayName: 'HP Laser MFP 323sdnw (18:BC:8B)', isDefault: false, status: 'idle' },
+          ])
+        }
+        if (command === 'get_printer_capabilities') {
+          if (args.printer === '_172_16_254_35') {
+            return Promise.resolve({
+              printer: '_172_16_254_35',
+              mediaSizes: ['A4', 'Letter', 'A5', 'B5'],
+              defaultMedia: 'A4',
+              supportsColor: false,
+              supportsDuplex: false,
+              defaultDuplex: 'one-sided',
+            })
+          }
+          return Promise.resolve({
+            printer: args.printer,
+            mediaSizes: ['A4', 'A5', 'Letter'],
+            defaultMedia: 'A4',
+            supportsColor: true,
+            supportsDuplex: true,
+            defaultDuplex: 'one-sided',
+          })
+        }
+        if (command === 'print_pdf_file') {
+          window.__DOCKYARD_TOOLS_PRINTED__.push({
+            base64: String(args.base64),
+            options: args.options,
+          })
+          return Promise.resolve(`已提交到打印机「${args.options.printer}」（任务 101）`)
         }
         return Promise.resolve([])
       },
@@ -383,10 +417,74 @@ try {
   await desktopPage.locator('.pdf-saved-banner').waitFor()
   const savedList = await desktopPage.evaluate(() => window.__DOCKYARD_TOOLS_SAVED__)
   assert.deepEqual(savedList, [{ path: '/tmp/merged-desktop-output.pdf', headerOk: true }])
+  await desktopPage.keyboard.press('Escape')
+
+  // 打开打印预览与配置弹窗：验证真实打印机能力约束、真实合成 PDF 尺寸与所见即所得打印
+  await desktopPage.getByRole('button', { name: '打印', exact: true }).click()
+  await desktopPage.getByRole('heading', { name: '打印预览与配置' }).waitFor()
+  await desktopPage.locator('.pdf-printer-trigger-name', { hasText: '172.16.254.35' }).waitFor()
+  await desktopPage.locator('.pdf-print-sheet').nth(1).waitFor()
+  assert.equal(await desktopPage.locator('.pdf-print-sheet').count(), 2)
+  // _172_16_254_35 硬件仅支持黑白单面，彩色和双面按钮应自动禁用
+  assert.equal(await desktopPage.getByRole('button', { name: '彩色', exact: true }).isDisabled(), true)
+  assert.equal(await desktopPage.getByRole('button', { name: '长边翻页', exact: true }).isDisabled(), true)
+
+  // 确认预览区可滚动（scrollHeight > clientHeight 且 overflow-y: auto）
+  const previewScrollable = await desktopPage.locator('.pdf-print-preview-canvas').evaluate((el) => {
+    const style = window.getComputedStyle(el)
+    return (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight
+  })
+  assert.ok(previewScrollable, '打印预览区在多页时必须支持纵向滚动')
+
+  // 切换到支持彩色+双面的打印机
+  await desktopPage.getByRole('button', { name: '选择打印机' }).click()
+  await desktopPage.getByRole('menuitem', { name: /HP Laser MFP 323sdnw/ }).click()
+  await desktopPage.locator('.pdf-printer-trigger-name', { hasText: 'HP Laser MFP 323sdnw' }).waitFor()
+  assert.equal(await desktopPage.getByRole('button', { name: '彩色', exact: true }).isDisabled(), false)
+  assert.equal(await desktopPage.getByRole('button', { name: '长边翻页', exact: true }).isDisabled(), false)
+
+  // 切换为纵向 + A5，确认预览中的真实合成 PDF 页面尺寸确实变为 A5 (420×595 pt)
+  await desktopPage.getByRole('button', { name: '纵向', exact: true }).click()
+  await desktopPage.getByRole('button', { name: 'A5', exact: true }).click()
+  await desktopPage.locator('.pdf-print-sheet[data-width-pt="420"][data-height-pt="595"]').nth(1).waitFor()
+
+  // 切回 A4 + 自动方向 + 自定义页码 1 + 份数 2 + 长边翻页后提交打印
+  await desktopPage.getByRole('button', { name: 'A4', exact: true }).click()
+  await desktopPage.getByRole('button', { name: '自动', exact: true }).click()
+  await desktopPage.getByRole('button', { name: '长边翻页', exact: true }).click()
+  await desktopPage.getByRole('button', { name: '自定义页码', exact: true }).click()
+  await desktopPage.getByRole('textbox', { name: '自定义页码范围' }).fill('1')
+  await desktopPage.locator('.pdf-print-sheet').first().waitFor()
+  await desktopPage.waitForFunction(() => document.querySelectorAll('.pdf-print-sheet').length === 1)
+  await desktopPage.getByRole('button', { name: '增加份数' }).click()
+  await desktopPage.locator('.pdf-print-preview-stat', { hasText: '将打印 1 页 × 2 份 = 2 页' }).waitFor()
+
+  await desktopPage.getByRole('button', { name: '开始打印' }).click()
+  await desktopPage.getByRole('heading', { name: '打印预览与配置' }).waitFor({ state: 'detached' })
+  const printedList = await desktopPage.evaluate(() => window.__DOCKYARD_TOOLS_PRINTED__)
+  assert.equal(printedList.length, 1)
+  const sentPdf = await PDFDocument.load(Buffer.from(printedList[0].base64, 'base64'))
+  assert.equal(sentPdf.getPageCount(), 1, '提交给打印机的真实 PDF 应已按页码范围裁剪为 1 页')
+  const sentPageSize = sentPdf.getPage(0).getSize()
+  assert.ok(
+    (Math.abs(sentPageSize.width - 841.89) < 2 && Math.abs(sentPageSize.height - 595.28) < 2)
+      || (Math.abs(sentPageSize.width - 595.28) < 2 && Math.abs(sentPageSize.height - 841.89) < 2),
+    `提交给打印机的真实 PDF 应为 A4 尺寸，实际 ${sentPageSize.width}x${sentPageSize.height}`,
+  )
+  assert.deepEqual(printedList[0].options, {
+    printer: 'HP_Laser_MFP_323sdnw_18_BC_8B_',
+    copies: 2,
+    pageRange: null,
+    sides: 'two-sided-long-edge',
+    colorMode: 'grayscale',
+    media: 'A4',
+    fitToPage: false,
+    orientation: 'auto',
+  })
   await desktopPage.close()
 
   assert.equal(errors.length, 0, `页面不应存在未捕获异常：${errors.join('; ')}`)
-  console.log('tools smoke passed: PDF + OFD + images (6 pages, live preview, A4 orientation) + desktop Base64 IPC')
+  console.log('tools smoke passed: PDF + OFD + images (6 pages, live preview, A4 orientation) + desktop Base64 IPC + print')
 } finally {
   await browser.close()
 }

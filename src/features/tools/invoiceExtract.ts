@@ -1,4 +1,5 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
+import { getPdfJs } from './pdfjsLoader'
 import type { InvoiceSummary, MergeQueueItem } from './toolsModel'
 
 export type ImageOcrFn = (bytes: Uint8Array) => Promise<string>
@@ -188,13 +189,7 @@ async function renderPdfPageToPng(
 }
 
 async function extractPdfSummary(bytes: Uint8Array, ocrFn?: ImageOcrFn): Promise<InvoiceSummary> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-      import.meta.url,
-    ).toString()
-  }
+  const pdfjs = await getPdfJs()
   const copy = new Uint8Array(bytes.byteLength)
   copy.set(bytes)
   const task = pdfjs.getDocument({ data: copy })

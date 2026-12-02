@@ -151,9 +151,80 @@
 
 .pdf-option-block { display: flex; flex-direction: column; }
 .pdf-segment { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--segment-bg); border: 1px solid var(--border-soft); }
+.pdf-segment.is-three { grid-template-columns: repeat(3, 1fr); }
 .pdf-segment button { height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11.5px; font-weight: 540; transition: color .14s ease, background-color .14s ease; }
-.pdf-segment button:hover { color: var(--text); }
+.pdf-segment button:hover:not(:disabled) { color: var(--text); }
+.pdf-segment button:disabled { opacity: .42; cursor: not-allowed; }
 .pdf-segment button.is-selected { background: var(--segment-active); color: var(--text); font-weight: 620; box-shadow: var(--shadow-sm); }
+
+.pdf-drawer-footer-actions { display: inline-flex; align-items: center; gap: 8px; }
+
+/* 打印预览与配置弹窗 */
+.pdf-print-dialog { display: flex; flex-direction: column; width: min(880px, calc(100vw - 32px)); height: min(680px, calc(100vh - 36px)); max-height: calc(100vh - 36px); }
+.pdf-print-dialog .dialog-heading, .pdf-print-dialog .dialog-actions { flex: 0 0 auto; }
+.pdf-print-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(290px, 0.82fr); gap: 16px; padding: 12px 22px 4px; overflow: hidden; }
+.pdf-print-preview-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--surface-soft); overflow: hidden; }
+.pdf-print-preview-bar { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); background: var(--surface); }
+.pdf-print-preview-stat { font-size: 11.5px; font-weight: 580; color: var(--text-secondary); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-print-preview-badges { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+.pdf-print-pill { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 580; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); }
+.pdf-print-pill.is-sync { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 26%, transparent); background: var(--accent-soft); }
+.pdf-print-preview-canvas { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px 24px; background: color-mix(in srgb, var(--bg) 78%, var(--surface-soft)); }
+.pdf-print-sheet-list { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.pdf-print-sheet { margin: 0; width: 100%; max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 7px; transition: max-width .18s ease; }
+.pdf-print-sheet.is-landscape { max-width: 396px; }
+.pdf-print-paper-real { position: relative; width: 100%; background: #fff; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--border-control) 85%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .08); overflow: hidden; }
+.pdf-print-paper-real img, .pdf-print-paper-real canvas { display: block; width: 100%; height: auto; }
+.pdf-print-paper-tag { position: absolute; right: 6px; bottom: 5px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 560; color: rgba(68, 76, 86, .74); background: rgba(255, 255, 255, .86); pointer-events: none; }
+.pdf-print-sheet figcaption { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-print-cap-note { margin: -4px 0 0; font-size: 10.5px; color: var(--muted); }
+.pdf-print-media-mm { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-print-media-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.pdf-media-chip { height: 27px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-control); background: var(--surface); color: var(--text-secondary); font-size: 11.5px; font-weight: 540; transition: border-color .14s ease, background-color .14s ease, color .14s ease; }
+.pdf-media-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border-control)); }
+.pdf-media-chip.is-selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 620; }
+
+.pdf-print-config-pane { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.pdf-print-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pdf-print-field .field-label { margin-bottom: 0; }
+.pdf-print-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pdf-print-row-2 { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: start; }
+.pdf-print-range-input { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.pdf-print-inline-error { margin: 0; font-size: 11px; color: var(--red); line-height: 1.4; }
+.pdf-print-submit-error { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--red) 32%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red); font-size: 11.5px; }
+.pdf-print-submit-error > svg { flex: 0 0 auto; }
+
+.pdf-printer-trigger { width: 100%; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-control); background: var(--surface); color: var(--text); display: flex; align-items: center; gap: 7px; text-align: left; transition: border-color .15s ease, background-color .15s ease; }
+.pdf-printer-trigger:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-soft); }
+.pdf-printer-trigger:disabled { opacity: .6; cursor: not-allowed; }
+.pdf-printer-trigger-main { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 7px; }
+.pdf-printer-trigger-main > svg { flex: 0 0 auto; color: var(--text-secondary); }
+.pdf-printer-trigger-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 540; }
+.pdf-printer-chevron { flex: 0 0 auto; color: var(--muted); }
+.pdf-printer-menu { min-width: 260px; max-width: 340px; }
+.pdf-printer-option { display: flex; align-items: center; gap: 7px; }
+.pdf-printer-option-check { width: 14px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); flex: 0 0 auto; }
+.pdf-printer-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-printer-default { font-size: 10px; padding: 1px 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); flex: 0 0 auto; }
+.pdf-printer-status { font-size: 10px; padding: 1px 6px; border-radius: 999px; flex: 0 0 auto; font-weight: 560; }
+.pdf-printer-status.is-idle { background: var(--accent-soft); color: var(--accent); }
+.pdf-printer-status.is-busy { background: var(--blue-soft); color: var(--blue); }
+.pdf-printer-status.is-disabled { background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
+.pdf-printer-status.is-unknown { background: var(--surface-soft); color: var(--muted); }
+
+.pdf-copies-stepper { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; height: 34px; border-radius: 9px; border: 1px solid var(--border-control); background: var(--surface); overflow: hidden; transition: border-color .15s ease, box-shadow .15s ease; }
+.pdf-copies-stepper:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pdf-copies-stepper input { width: 100%; height: 100%; border: 0; background: transparent; color: var(--text); text-align: center; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.pdf-copies-stepper input::-webkit-inner-spin-button, .pdf-copies-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pdf-copies-stepper input:focus { outline: none; }
+.pdf-stepper-btn { height: 100%; border: 0; background: transparent; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; transition: background-color .14s ease, color .14s ease; }
+.pdf-stepper-btn:hover:not(:disabled) { background: var(--surface-soft); color: var(--text); }
+.pdf-stepper-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.pdf-print-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border-soft); background: var(--surface-soft); }
+.pdf-print-switch-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pdf-print-switch-row strong { font-size: 12px; font-weight: 600; color: var(--text); }
+.pdf-print-switch-row span { font-size: 10.5px; color: var(--muted); }
 
 .pdf-merge-submit { width: 100%; min-height: 36px; }
 .pdf-saved-banner { padding: 10px 11px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); display: flex; align-items: center; gap: 8px; color: var(--accent); }

@@ -63,8 +63,8 @@
 .panel-header-actions { display: flex; align-items: center; gap: 2px; }
 .panel-header-actions .icon-button { width: 26px; height: 26px; }
 /* macOS segmented control tabs for QuickPanel */
-.panel-tabs { flex: 0 0 auto; display: flex; align-items: center; margin: 8px 10px 2px; padding: 2px; gap: 2px; background: var(--segment-bg); border: 1px solid var(--border-soft); border-radius: 8px; }
-.panel-tabs button { flex: 1; height: 27px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 500; padding: 0 4px; white-space: nowrap; transition: color .14s ease, background-color .14s ease, box-shadow .14s ease; }
+.panel-tabs { flex: 0 0 auto; display: flex; align-items: center; margin: 0; padding: 4px 6px; gap: 2px; background: var(--sidebar); border: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0; }
+.panel-tabs button { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 500; padding: 0 4px; white-space: nowrap; transition: color .14s ease, background-color .14s ease, box-shadow .14s ease; }
 .panel-tabs button:hover { color: var(--text); }
 .panel-tabs button.active { background: var(--segment-active); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
 .panel-tabs button span { font-size: 9.5px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: 999px; background: var(--border-soft); color: var(--text-secondary); font-variant-numeric: tabular-nums; }

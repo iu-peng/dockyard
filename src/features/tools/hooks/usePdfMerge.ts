@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppBackend } from '../../../lib/backend'
+import type { AppBackend, PrinterCapabilities, PrinterInfo, PrintPdfOptions } from '../../../lib/backend'
 import type { Notify } from '../../../types'
 import { extractItemInvoiceSummary } from '../invoiceExtract'
 import { computeFileFingerprint, mergeItemsToPdf, readImageEntry, readOfdEntry, readPdfEntry } from '../pdfMerge'
@@ -41,6 +41,36 @@ function downloadBlob(bytes: Uint8Array, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+function triggerBrowserPdfPrint(bytes: Uint8Array) {
+  const safeCopy = new Uint8Array(bytes.byteLength)
+  safeCopy.set(bytes)
+  const blob = new Blob([safeCopy], { type: 'application/pdf' })
+  const url = URL.createObjectURL(blob)
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  iframe.src = url
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe)
+      URL.revokeObjectURL(url)
+    }, 1500)
+  }
+  iframe.onload = () => {
+    try {
+      iframe.contentWindow?.focus()
+      iframe.contentWindow?.print()
+    } finally {
+      cleanup()
+    }
+  }
+  document.body.appendChild(iframe)
+}
+
 export interface UsePdfMergeOptions {
   backend?: AppBackend
   notify: Notify
@@ -53,6 +83,7 @@ export function usePdfMerge({ backend, notify }: UsePdfMergeOptions) {
   const [marginMode, setMarginMode] = useState<ImageMarginMode>('standard')
   const [readingFiles, setReadingFiles] = useState(false)
   const [merging, setMerging] = useState(false)
+  const [printing, setPrinting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null)
 
@@ -417,6 +448,52 @@ export function usePdfMerge({ backend, notify }: UsePdfMergeOptions) {
     }
   }, [backend, items, marginMode, merging, notify, outputName, previewBytes, readingFiles, stats.totalPages])
 
+  const listPrinters = useCallback(async (): Promise<PrinterInfo[]> => {
+    if (!backend) return []
+    return backend.listPrinters()
+  }, [backend])
+
+  const getPrinterCapabilities = useCallback(async (printer: string): Promise<PrinterCapabilities | null> => {
+    if (!backend) return null
+    return backend.getPrinterCapabilities(printer)
+  }, [backend])
+
+  const printMergedPdf = useCallback(async (
+    options: PrintPdfOptions,
+    prebuiltPdfBytes?: Uint8Array | null,
+  ): Promise<boolean> => {
+    if (items.length === 0 || printing || readingFiles) return false
+    setPrinting(true)
+    setErrorMessage(null)
+    try {
+      let bytes = prebuiltPdfBytes ?? (!previewDirtyRef.current && previewBytes ? previewBytes : null)
+      if (!bytes) {
+        const merged = await mergeItemsToPdf(items, marginMode)
+        if (!mountedRef.current) return false
+        bytes = merged.bytes
+        setPreviewBytes(bytes)
+        previewDirtyRef.current = false
+        lastPreviewSignatureRef.current = previewSignature
+      }
+      if (backend) {
+        const summary = await backend.printPdf(bytes, options)
+        if (!mountedRef.current) return false
+        notify('已发送至打印机', summary)
+      } else {
+        triggerBrowserPdfPrint(bytes)
+        notify('已打开浏览器打印', '浏览器模式下由系统打印对话框处理后续参数')
+      }
+      return true
+    } catch (error) {
+      if (!mountedRef.current) return false
+      const message = error instanceof Error ? error.message : String(error)
+      notify('打印失败', message)
+      throw error
+    } finally {
+      if (mountedRef.current) setPrinting(false)
+    }
+  }, [backend, items, marginMode, notify, previewBytes, previewSignature, printing, readingFiles])
+
   const revealSavedFile = useCallback(async () => {
     if (!backend || !lastSavedPath) return
     try {
@@ -434,6 +511,7 @@ export function usePdfMerge({ backend, notify }: UsePdfMergeOptions) {
     setMarginMode,
     readingFiles,
     merging,
+    printing,
     errorMessage,
     lastSavedPath,
     stats,
@@ -453,6 +531,9 @@ export function usePdfMerge({ backend, notify }: UsePdfMergeOptions) {
     sortByAmount,
     clearError,
     mergeAndExport,
+    listPrinters,
+    getPrinterCapabilities,
+    printMergedPdf,
     revealSavedFile,
   }
 }

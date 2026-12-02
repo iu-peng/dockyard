@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, Play } from 'lucide-react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { CommandPalette } from '../components/layout/CommandPalette'
@@ -15,7 +15,7 @@ import {
   onProjectsUpdated, onProjectsScanFailed, onQuitRequested,
 } from '../lib/backend'
 import type { IgnoredProject, ProjectLog } from '../lib/backend'
-import type { ClipboardItem, Project, ViewId } from '../types'
+import { isViewId, type ClipboardItem, type Project, type ViewId } from '../types'
 import { Workspace } from './Workspace'
 
 /** 主窗口：极简悬浮顶栏 + 聚焦画布 + ⌘K 命令面板 + 快捷运行栈。 */
@@ -33,7 +33,10 @@ export default function App() {
   const [ignoredProjects, setIgnoredProjects] = useState<IgnoredProject[]>([])
   const [dataDir, setDataDir] = useState('')
   const [nativeLogs, setNativeLogs] = useState<Record<string, ProjectLog[]>>({})
-  const running = projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status))
+  const running = useMemo(
+    () => projects.filter((project) => ['running', 'starting', 'stopping'].includes(project.status)),
+    [projects],
+  )
 
   const { toasts, notify } = useToasts()
   const [theme, setTheme] = useWorkspaceTheme((error) => notify('外观设置保存失败', error))
@@ -102,7 +105,7 @@ export default function App() {
       onClipboardSaveFailed((message) => { if (mounted) notify('剪切板保存失败', message) }),
       onNavigate((next) => {
         if (!mounted) return
-        setView((['overview', 'projects', 'services', 'quotas', 'clipboard', 'memos', 'reminders', 'tools', 'settings'].includes(next) ? next : 'overview') as ViewId)
+        setView(isViewId(next) ? next : 'overview')
         setQuickOpen(false)
         setCommandOpen(false)
       }),
@@ -163,13 +166,34 @@ export default function App() {
     return () => { active = false }
   }, [view, notify])
 
-  const changeView = (next: ViewId) => {
+  const changeView = useCallback((next: ViewId) => {
     setView(next)
     setQuickOpen(false)
     setCommandOpen(false)
-  }
+  }, [])
 
-  const toggleProjectFromPalette = (project: Project) => {
+  const handleToggleQuickPanel = useCallback(() => {
+    setQuickOpen((open) => !open)
+  }, [])
+
+  const handleOpenCommand = useCallback(() => {
+    setQuickOpen(false)
+    setCommandOpen(true)
+  }, [])
+
+  const handleNotifyView = useCallback(() => {
+    changeView('reminders')
+  }, [changeView])
+
+  const handleDragError = useCallback((message: string) => {
+    notify('窗口拖动失败', message)
+  }, [notify])
+
+  const handleRestoreProject = useCallback((id: string) => {
+    void restoreIgnored(id)
+  }, [restoreIgnored])
+
+  const toggleProjectFromPalette = useCallback((project: Project) => {
     const active = project.status === 'running' || project.status === 'starting'
     if (active) {
       if (isTauri) {
@@ -189,16 +213,16 @@ export default function App() {
       setView('projects')
       notify('需要先配置启动命令', project.name)
     }
-  }
+  }, [notify])
 
-  const copyClipboardFromPalette = (item: ClipboardItem) => {
+  const copyClipboardFromPalette = useCallback((item: ClipboardItem) => {
     if (isTauri) {
       void backend.copyClipboardItem(item.id).then(() => notify('已复制到剪切板', item.content)).catch((error) => notify('复制失败', String(error)))
     } else {
       void navigator.clipboard?.writeText(item.content).catch(() => undefined)
       notify('已复制到剪切板', item.content)
     }
-  }
+  }, [notify])
 
   const quit = async (mode: 'stopped' | 'left') => {
     if (isTauri) {
@@ -236,9 +260,9 @@ export default function App() {
         <TitleBar
           runningCount={running.length}
           quickOpen={quickOpen}
-          onToggleQuickPanel={() => setQuickOpen((open) => !open)}
-          onNotify={() => changeView('reminders')}
-          onDragError={(message) => notify('窗口拖动失败', message)}
+          onToggleQuickPanel={handleToggleQuickPanel}
+          onNotify={handleNotifyView}
+          onDragError={handleDragError}
         />
         <div className="app-body">
           <Sidebar
@@ -249,7 +273,7 @@ export default function App() {
             onClipboardPause={handleClipboardPause}
             theme={theme}
             onThemeChange={setTheme}
-            onOpenCommand={() => { setQuickOpen(false); setCommandOpen(true) }}
+            onOpenCommand={handleOpenCommand}
           />
           <div className="main-content" key={view}>
             <Workspace
@@ -271,7 +295,7 @@ export default function App() {
               clearNativeLogs={clearNativeLogs}
               refreshBootstrap={refreshBootstrap}
               ignoredProjects={ignoredProjects}
-              onRestoreProject={(id) => void restoreIgnored(id)}
+              onRestoreProject={handleRestoreProject}
               onDeleteProject={deleteIgnored}
               dataDir={dataDir}
             />

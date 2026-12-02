@@ -8,8 +8,10 @@ import { Button, IconButton } from '../../components/ui'
 import { LiveWaveBars, RollingNumber, SPRING_SMOOTH } from '../../components/ui/MotionPrimitives'
 import { proxyAppStatusText, useProxyApps } from '../../hooks/useProxyApps'
 import type { AppBackend, OverviewTelemetry } from '../../lib/backend'
+import { batteryStateText, formatBytes, formatDiskBytes, formatUptime } from '../../lib/format'
 import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../../types'
 import { AreaLineChart, LollipopChart, MultiSegmentBar, RoundedBarChart, type CpuPoint } from './components/TelemetryCharts'
+import { demoTelemetry } from './overviewModel'
 
 export interface OverviewPageProps {
   backend?: AppBackend
@@ -19,112 +21,6 @@ export interface OverviewPageProps {
   clipboardPaused: boolean
   notify: Notify
   onNavigate: (view: ViewId) => void
-}
-
-export function formatUptime(seconds: number): string {
-  if (seconds <= 0) return '读取中…'
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  if (days > 0) return `${days}天 ${hours}小时 ${minutes}分`
-  if (hours > 0) return `${hours}小时 ${minutes}分`
-  return `${minutes} 分钟`
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(2)} TB`
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${bytes} B`
-}
-
-/** macOS Finder 磁盘容量采用十进制 SI 单位（1 TB = 1000^4 B，1 GB = 1000^3 B）。 */
-export function formatDiskBytes(bytes: number): string {
-  if (bytes >= 1000 ** 4) return `${(bytes / 1000 ** 4).toFixed(2)} TB`
-  if (bytes >= 1000 ** 3) return `${(bytes / 1000 ** 3).toFixed(1)} GB`
-  if (bytes >= 1000 ** 2) return `${(bytes / 1000 ** 2).toFixed(1)} MB`
-  if (bytes >= 1000) return `${(bytes / 1000).toFixed(1)} KB`
-  return `${bytes} B`
-}
-
-export function batteryStateText(state: string): string {
-  if (state === 'charging') return '充电中'
-  if (state === 'charged') return '已充满'
-  if (state === 'discharging') return '使用电池'
-  return '交流电源'
-}
-
-export function demoTelemetry(projects: Project[], clipboardItems: ClipboardItem[]): OverviewTelemetry {
-  const days = ['四', '五', '六', '日', '一', '二', '三']
-  const dates = ['11-19', '11-20', '11-21', '11-22', '11-23', '11-24', '11-25']
-  return {
-    chipModel: 'Apple M1',
-    osVersion: 'macOS 15.6.1',
-    hostName: 'MacBook-Pro.local',
-    uptimeSeconds: 3 * 86400 + 14 * 3600 + 28 * 60,
-    cpuLoad1m: 2.42,
-    cpuLoad5m: 1.96,
-    cpuLoad15m: 1.74,
-    cpuCores: 8,
-    cpuPercent: 27.0,
-    cpuUserPercent: 16.0,
-    cpuSysPercent: 11.0,
-    memory: {
-      totalBytes: 16 * 1024 ** 3,
-      activeBytes: 6.2 * 1024 ** 3,
-      wiredBytes: 2.8 * 1024 ** 3,
-      compressedBytes: 1.9 * 1024 ** 3,
-      freeBytes: 5.1 * 1024 ** 3,
-      usedPercent: 68.1,
-    },
-    disk: {
-      totalBytes: 1000 * 1024 ** 3,
-      usedBytes: 342 * 1024 ** 3,
-      availableBytes: 658 * 1024 ** 3,
-      usedPercent: 34.2,
-    },
-    battery: {
-      percent: 94,
-      state: 'charging',
-      powerSource: '交流电源',
-      remaining: '0:25',
-      healthPercent: 89,
-      cycleCount: 170,
-    },
-    network: {
-      localIp: '192.168.1.66',
-      wifiName: 'Studio-5G',
-      interfaceName: 'en0',
-      proxy: {
-        enabled: true,
-        httpProxy: 'http://127.0.0.1:7890',
-        httpsProxy: 'http://127.0.0.1:7890',
-        socksProxy: 'socks5://127.0.0.1:7890',
-        summary: '127.0.0.1:7890',
-        exportCommand: 'export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890 all_proxy=socks5://127.0.0.1:7890',
-      },
-    },
-    dailyActivity: [18, 26, 14, 22, 31, 29, 24].map((value, i) => ({ date: dates[i], weekday: days[i], value })),
-    dailyRuntimeMinutes: [45, 110, 62, 85, 140, 128, 96].map((value, i) => ({ date: dates[i], weekday: days[i], value })),
-    storage: {
-      dbBytes: 184 * 1024,
-      clipboardBytes: 3.8 * 1024 ** 2,
-      memosBytes: 42 * 1024,
-      totalBytes: 4.02 * 1024 ** 2,
-    },
-    workspaceCounts: {
-      totalProjects: projects.length,
-      runnableProjects: projects.filter((p) => p.runnable).length,
-      attentionProjects: projects.filter((p) => !p.runnable).length,
-      ignoredProjects: 0,
-      pinnedClipboard: clipboardItems.filter((c) => c.pinned).length,
-      recentClipboard: clipboardItems.filter((c) => !c.pinned).length,
-      remindersEnabled: 2,
-      remindersTotal: 3,
-      exportedMemos: 4,
-    },
-  }
 }
 
 /** 概览仪表盘：上方「本机硬件与系统」，下方「Dockyard 工作台与项目」，清晰分层。 */

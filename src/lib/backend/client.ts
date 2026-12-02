@@ -3,7 +3,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import type { Project, ScriptEntry } from '../../types'
 import type {
   AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject,
-  MagpieConfig, OverviewTelemetry, ProjectLog, ProxyAppStatus, QuotaSnapshot,
+  MagpieConfig, OverviewTelemetry, PrinterCapabilities, PrinterInfo, PrintPdfOptions, ProjectLog, ProxyAppStatus, QuotaSnapshot,
 } from './types'
 import { fromWire } from './clipboard'
 
@@ -96,6 +96,10 @@ export const backend: AppBackend = {
       return new File([safe], item.name, { type: item.mime })
     })
   },
+  listPrinters: () => invoke<PrinterInfo[]>('list_printers'),
+  getPrinterCapabilities: (printer) => invoke<PrinterCapabilities>('get_printer_capabilities', { printer }),
+  printPdf: (bytes: Uint8Array, options: PrintPdfOptions) =>
+    invoke<string>('print_pdf_file', { base64: bytesToBase64(bytes), options }),
   getAiSettings: () => invoke<AiSettings>('get_ai_settings'),
   setAiApiKey: (key) => invoke<AiSettings>('set_ai_api_key', { key }),
   clearAiApiKey: () => invoke<AiSettings>('clear_ai_api_key'),

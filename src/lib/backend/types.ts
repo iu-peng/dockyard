@@ -188,6 +188,35 @@ export interface QuotaSnapshot {
   entries: QuotaEntry[]
 }
 
+export interface PrinterInfo {
+  name: string
+  displayName?: string
+  isDefault: boolean
+  status: 'idle' | 'printing' | 'disabled' | 'unknown' | string
+}
+
+export interface PrinterCapabilities {
+  printer: string
+  mediaSizes: string[]
+  defaultMedia: string
+  supportsColor: boolean
+  supportsDuplex: boolean
+  defaultDuplex: 'one-sided' | 'two-sided-long-edge' | 'two-sided-short-edge'
+}
+
+export type PrintMediaSize = 'A4' | 'Letter' | 'A5' | 'B5' | 'Legal' | 'A6' | 'Executive'
+
+export interface PrintPdfOptions {
+  printer?: string | null
+  copies: number
+  pageRange?: string | null
+  sides: 'one-sided' | 'two-sided-long-edge' | 'two-sided-short-edge'
+  colorMode: 'color' | 'grayscale'
+  media: PrintMediaSize
+  fitToPage: boolean
+  orientation: 'auto' | 'portrait' | 'landscape'
+}
+
 /**
  * 与 Rust 后端通信的统一契约。
  * 浏览器原型下所有方法均不可用，调用方通过 `isTauri` 判断是否传入本接口。
@@ -232,6 +261,9 @@ export interface AppBackend {
   savePdfFile: (defaultFileName: string, bytes: Uint8Array) => Promise<string | null>
   ocrImageText: (bytes: Uint8Array) => Promise<string>
   readToolFiles: (paths: string[]) => Promise<File[]>
+  listPrinters: () => Promise<PrinterInfo[]>
+  getPrinterCapabilities: (printer: string) => Promise<PrinterCapabilities>
+  printPdf: (bytes: Uint8Array, options: PrintPdfOptions) => Promise<string>
   getAiSettings: () => Promise<AiSettings>
   setAiApiKey: (key: string) => Promise<AiSettings>
   clearAiApiKey: () => Promise<AiSettings>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Battery, BatteryCharging, Check, Clock3, Copy, Cpu, Globe, HardDrive, MemoryStick, Shield, Wifi } from 'lucide-react'
 import { backend, isTauri, type OverviewTelemetry } from '../../../lib/backend'
-import { batteryStateText, demoTelemetry, formatBytes, formatDiskBytes, formatUptime } from '../../overview/OverviewPage'
+import { batteryStateText, formatBytes, formatDiskBytes, formatUptime } from '../../../lib/format'
+import { demoTelemetry } from '../../overview/overviewModel'
 import { PanelProxyApps } from './PanelProxyApps'
 
 export interface PanelSystemProps {

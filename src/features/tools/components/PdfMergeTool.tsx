@@ -16,6 +16,7 @@ import {
   FolderOpen,
   LoaderCircle,
   Plus,
+  Printer,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -28,6 +29,7 @@ import { formatYuan } from '../invoiceExtract'
 import { describeOrientation, formatFileSize, type MergeQueueItem } from '../toolsModel'
 import { CardFilePreviewModal } from './CardFilePreviewModal'
 import { PdfLivePreview } from './PdfLivePreview'
+import { PdfPrintModal } from './PdfPrintModal'
 import { ToolDrawer } from './ToolDrawer'
 
 export interface PdfMergeToolProps {
@@ -157,14 +159,15 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
   const [dropActive, setDropActive] = useState(false)
   const [dragVisual, setDragVisual] = useState<ActiveDragVisual | null>(null)
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null)
+  const [printModalOpen, setPrintModalOpen] = useState(false)
   const [previewCardItem, setPreviewCardItem] = useState<MergeQueueItem | null>(null)
   const [pendingRemoveItem, setPendingRemoveItem] = useState<MergeQueueItem | null>(null)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
 
-  // 仅当预览抽屉打开时才开启后台 PDF 合成与光栅化，确保主界面拖动/排序满帧无卡顿
+  // 仅当预览抽屉或打印弹窗打开时才开启后台 PDF 合成与光栅化，确保主界面拖动/排序满帧无卡顿
   useEffect(() => {
-    merge.setPreviewEnabled(activeDrawer === 'preview')
-  }, [activeDrawer, merge.setPreviewEnabled])
+    merge.setPreviewEnabled(activeDrawer === 'preview' || printModalOpen)
+  }, [activeDrawer, merge.setPreviewEnabled, printModalOpen])
 
   // Tauri 桌面端默认由原生窗口接管 Finder 文件拖放，订阅 onDragDropEvent 以支持拖放导入
   useEffect(() => {
@@ -468,6 +471,17 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
             )}
           </Button>
           <Button
+            variant="secondary"
+            disabled={isEmpty}
+            onClick={() => {
+              setActiveDrawer(null)
+              setPrintModalOpen(true)
+            }}
+          >
+            <Printer size={14} />
+            打印
+          </Button>
+          <Button
             variant="run"
             disabled={isEmpty}
             onClick={() => setActiveDrawer('export')}
@@ -642,6 +656,14 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
         onClose={() => setPreviewCardItem(null)}
       />
 
+      {/* 打印预览与配置弹窗 */}
+      <PdfPrintModal
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        merge={merge}
+        isDesktop={isDesktop}
+      />
+
       {/* 删除单张卡片二次确认 */}
       <ConfirmDialog
         open={pendingRemoveItem !== null}
@@ -696,10 +718,23 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
         footer={!isEmpty ? (
           <div className="pdf-drawer-footer-row">
             <span className="pdf-drawer-footer-hint">{fileMixSummary}</span>
-            <Button variant="run" size="sm" onClick={() => setActiveDrawer('export')}>
-              <Download size={13} />
-              前往导出设置
-            </Button>
+            <div className="pdf-drawer-footer-actions">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setActiveDrawer(null)
+                  setPrintModalOpen(true)
+                }}
+              >
+                <Printer size={13} />
+                打印
+              </Button>
+              <Button variant="run" size="sm" onClick={() => setActiveDrawer('export')}>
+                <Download size={13} />
+                前往导出设置
+              </Button>
+            </div>
           </div>
         ) : undefined}
       >

@@ -1,4 +1,5 @@
 import type { PageOrientation } from './toolsModel'
+import { getPdfJs } from './pdfjsLoader'
 
 export interface PreviewPageItem {
   pageNumber: number
@@ -6,21 +7,6 @@ export interface PreviewPageItem {
   heightPt: number
   orientation: PageOrientation
   imageUrl: string
-}
-
-let workerConfigured = false
-
-async function getPdfJs() {
-  // 使用 legacy 构建以内置 Map.prototype.getOrInsertComputed 等 polyfill，兼容 macOS WKWebView
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  if (!workerConfigured) {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-      import.meta.url,
-    ).toString()
-    workerConfigured = true
-  }
-  return pdfjs
 }
 
 function canvasToObjectUrl(canvas: HTMLCanvasElement): Promise<string> {

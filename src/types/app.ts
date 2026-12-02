@@ -1,4 +1,21 @@
-export type ViewId = 'overview' | 'projects' | 'services' | 'quotas' | 'clipboard' | 'memos' | 'reminders' | 'tools' | 'settings'
+export const VIEW_IDS = [
+  'overview',
+  'projects',
+  'services',
+  'quotas',
+  'clipboard',
+  'memos',
+  'reminders',
+  'tools',
+  'settings',
+] as const
+
+export type ViewId = (typeof VIEW_IDS)[number]
+
+export function isViewId(value: string): value is ViewId {
+  return (VIEW_IDS as readonly string[]).includes(value)
+}
+
 export type Theme = 'light' | 'dark' | 'system'
 
 export interface ToastMessage {
