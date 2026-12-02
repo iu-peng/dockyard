@@ -3,7 +3,6 @@ import { listen } from '@tauri-apps/api/event'
 import {
   Bell, Clipboard, ExternalLink, FolderKanban, Laptop, LogOut, Network, RefreshCw, Search, Settings,
 } from 'lucide-react'
-import { BrandMark } from '../../components/layout/BrandMark'
 import { Button, IconButton } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { initialClipboard, initialLogs, initialProjects } from '../../data/seed'
@@ -44,12 +43,11 @@ export default function QuickPanelApp() {
   const [query, setQuery] = useState('')
   const [confirmQuit, setConfirmQuit] = useState(false)
   const [feedback, setFeedback] = useState('')
-  const [theme] = useWorkspaceTheme()
+  useWorkspaceTheme()
   const [loading, setLoading] = useState(false)
   const [serviceRefresh, setServiceRefresh] = useState(0)
   const [systemRefresh, setSystemRefresh] = useState(0)
   const [serviceSpinning, setServiceSpinning] = useState(false)
-  const [serviceScanTime, setServiceScanTime] = useState<Date | null>(null)
   const [projectLogs, setProjectLogs] = useState<Record<string, ProjectLog[]>>((): Record<string, ProjectLog[]> => (
     isTauri ? {} : {
       atlas: initialLogs,
@@ -312,23 +310,9 @@ export default function QuickPanelApp() {
   }[tab]
 
   const mainViewForTab: ViewId = tab === 'system' ? 'overview' : tab
-  const serviceScanText = serviceScanTime
-    ? `上次扫描 ${serviceScanTime.toLocaleTimeString('zh-CN', { hour12: false })}`
-    : '正在读取本机服务…'
 
   return (
     <div className="panel-root workspace-panel">
-      <header className="panel-header">
-        <div className="panel-brand"><BrandMark small /><strong>Dockyard</strong></div>
-        <div className="panel-header-actions">
-          {tab === 'system' && (
-            <IconButton label="刷新本机状态" onClick={() => setSystemRefresh((v) => v + 1)}><RefreshCw size={14} /></IconButton>
-          )}
-          <IconButton label="打开主窗口" onClick={() => void openMain(mainViewForTab)}><ExternalLink size={15} /></IconButton>
-          <IconButton label="打开设置" onClick={() => void openMain('settings')}><Settings size={15} /></IconButton>
-          <IconButton label="退出 Dockyard" onClick={requestQuit}><LogOut size={15} /></IconButton>
-        </div>
-      </header>
       <nav className="panel-tabs workspace-tabs" aria-label="工作区">
         <button className={cn(tab === 'system' && 'active')} onClick={() => selectTab('system')}><Laptop size={12} />本机</button>
         <button className={cn(tab === 'projects' && 'active')} onClick={() => selectTab('projects')}><FolderKanban size={12} />项目<span>{projects.length}</span></button>
@@ -390,7 +374,7 @@ export default function QuickPanelApp() {
               onFlash={flash}
             />
           )}
-          {tab === 'services' && <PanelServices query={query} refreshSignal={serviceRefresh} onFlash={flash} onLastScanChange={setServiceScanTime} />}
+          {tab === 'services' && <PanelServices query={query} refreshSignal={serviceRefresh} onFlash={flash} onLastScanChange={() => undefined} />}
           {tab === 'reminders' && <PanelReminders {...reminderList} query={query}
             onOpen={() => void openMain('reminders')} onFlash={flash} />}
           {tab === 'clipboard' && (
@@ -408,8 +392,12 @@ export default function QuickPanelApp() {
         </>
       )}
       <footer className="panel-footer">
-        <span>{tab === 'services' ? serviceScanText : tab === 'clipboard' && paused ? '剪切板已暂停' : '数据仅保存在此 Mac'}</span>
-        <span>{theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色外观' : '深色外观'}</span>
+        {tab === 'system' && (
+          <IconButton label="刷新本机状态" onClick={() => setSystemRefresh((v) => v + 1)}><RefreshCw size={14} /></IconButton>
+        )}
+        <IconButton label="打开主窗口" onClick={() => void openMain(mainViewForTab)}><ExternalLink size={15} /></IconButton>
+        <IconButton label="打开设置" onClick={() => void openMain('settings')}><Settings size={15} /></IconButton>
+        <IconButton label="退出 Dockyard" className="is-danger" onClick={requestQuit}><LogOut size={15} /></IconButton>
       </footer>
       {feedback && <div className="panel-feedback" role="status">{feedback}</div>}
     </div>

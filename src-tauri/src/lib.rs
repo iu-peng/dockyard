@@ -3,6 +3,7 @@ mod ai;
 mod clipboard;
 mod db;
 mod models;
+mod ocr;
 mod process;
 mod project_commands;
 mod preview;
@@ -16,7 +17,7 @@ mod telemetry;
 use models::{BootstrapDto, ClipboardItemDto, IgnoredProjectDto, ProjectDto};
 use process::RuntimeState;
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -650,6 +651,177 @@ fn save_memo_markdown(app: AppHandle, title: String, content: String) -> Result<
     Ok(path.to_string_lossy().to_string())
 }
 
+/// 将前端工具生成的 PDF（Base64 编码）写入用户通过系统保存对话框选择的路径。
+#[tauri::command]
+async fn save_pdf_file(path: String, base64: String) -> Result<String, String> {
+    let target = validate_pdf_save_path(&path)?;
+    let bytes = decode_base64(&base64)?;
+    if !bytes.starts_with(b"%PDF-") {
+        return Err("生成的数据不是有效的 PDF 文档".to_string());
+    }
+    let output_path = target.to_string_lossy().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::write(&target, &bytes).map_err(|error| format!("保存 PDF 失败：{error}"))?;
+        Ok::<String, String>(output_path)
+    })
+    .await
+    .map_err(|error| format!("保存 PDF 任务异常：{error}"))?
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ToolLocalFileDto {
+    name: String,
+    mime: String,
+    base64: String,
+}
+
+const MAX_TOOL_DROP_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// 只读加载用户通过 Finder 拖放进工具集的本地文件，绝不修改原文件。
+#[tauri::command]
+async fn read_tool_files(paths: Vec<String>) -> Result<Vec<ToolLocalFileDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut results = Vec::new();
+        for raw in paths {
+            let path = PathBuf::from(raw.trim());
+            if !path.is_file() {
+                continue;
+            }
+            let name = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .unwrap_or("未命名文件")
+                .to_string();
+            let ext = path
+                .extension()
+                .and_then(|v| v.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let mime = match ext.as_str() {
+                "pdf" => "application/pdf",
+                "ofd" => "application/ofd",
+                "png" => "image/png",
+                "jpg" | "jpeg" | "jpe" | "jfif" => "image/jpeg",
+                "webp" => "image/webp",
+                "gif" => "image/gif",
+                "bmp" => "image/bmp",
+                "avif" => "image/avif",
+                "svg" => "image/svg+xml",
+                _ => "application/octet-stream",
+            };
+            let meta = std::fs::metadata(&path)
+                .map_err(|error| format!("无法读取文件信息「{name}」：{error}"))?;
+            if meta.len() > MAX_TOOL_DROP_FILE_BYTES {
+                return Err(format!("文件「{name}」超过 50 MiB，请压缩后再试"));
+            }
+            let bytes = std::fs::read(&path)
+                .map_err(|error| format!("无法读取文件「{name}」：{error}"))?;
+            results.push(ToolLocalFileDto {
+                name,
+                mime: mime.to_string(),
+                base64: encode_base64(&bytes),
+            });
+        }
+        Ok::<Vec<ToolLocalFileDto>, String>(results)
+    })
+    .await
+    .map_err(|error| format!("读取拖放文件任务异常：{error}"))?
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+/// 使用 macOS 系统 Vision 框架离线识别图片文本，供前端发票金额统计使用。
+#[tauri::command]
+async fn ocr_image_text(base64: String) -> Result<String, String> {
+    let bytes = decode_base64(&base64)?;
+    tauri::async_runtime::spawn_blocking(move || ocr::recognize_image_text(&bytes))
+        .await
+        .map_err(|error| format!("本地 OCR 任务异常：{error}"))?
+}
+
+fn validate_pdf_save_path(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("保存路径不能为空".to_string());
+    }
+    let target = PathBuf::from(trimmed);
+    if !target.is_absolute() {
+        return Err("保存路径必须为绝对路径".to_string());
+    }
+    let Some(parent) = target.parent() else {
+        return Err("无效的保存路径".to_string());
+    };
+    if !parent.is_dir() {
+        return Err("目标目录不存在".to_string());
+    }
+    Ok(target)
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let clean: Vec<u8> = input
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if clean.is_empty() || clean.len() % 4 != 0 {
+        return Err("PDF Base64 数据长度无效".to_string());
+    }
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    for chunk in clean.chunks_exact(4) {
+        let mut vals = [0u8; 4];
+        let mut pad = 0usize;
+        for (i, &ch) in chunk.iter().enumerate() {
+            if ch == b'=' {
+                if i < 2 || (i == 2 && chunk[3] != b'=') {
+                    return Err("PDF Base64 填充无效".to_string());
+                }
+                pad += 1;
+                vals[i] = 0;
+            } else if pad > 0 {
+                return Err("PDF Base64 填充位置无效".to_string());
+            } else {
+                vals[i] = match ch {
+                    b'A'..=b'Z' => ch - b'A',
+                    b'a'..=b'z' => ch - b'a' + 26,
+                    b'0'..=b'9' => ch - b'0' + 52,
+                    b'+' => 62,
+                    b'/' => 63,
+                    _ => return Err("PDF Base64 字符无效".to_string()),
+                };
+            }
+        }
+        out.push((vals[0] << 2) | (vals[1] >> 4));
+        if pad < 2 {
+            out.push((vals[1] << 4) | (vals[2] >> 2));
+        }
+        if pad == 0 {
+            out.push((vals[2] << 6) | vals[3]);
+        }
+    }
+    Ok(out)
+}
+
 fn memo_file_name(title: &str) -> String {
     let cleaned: String = title
         .trim()
@@ -934,6 +1106,9 @@ pub fn run() {
             open_data_dir,
             copy_text,
             save_memo_markdown,
+            save_pdf_file,
+            ocr_image_text,
+            read_tool_files,
             reminders::get_reminders,
             reminders::preview_reminder,
             reminders::save_reminder,
@@ -1080,5 +1255,21 @@ mod tests {
             .output()
             .unwrap();
         assert!(!stopped.status.success(), "停止后服务不应再响应");
+    }
+
+    #[test]
+    fn decodes_base64_and_validates_pdf_save_path() {
+        assert_eq!(decode_base64("JVBERi0xLjQK").unwrap(), b"%PDF-1.4\n");
+        assert_eq!(decode_base64("TQ==").unwrap(), b"M");
+        assert!(decode_base64("").is_err());
+        assert!(decode_base64("ABC").is_err());
+        assert!(decode_base64("A=AA").is_err());
+
+        let temp = tempfile::tempdir().unwrap();
+        let ok = temp.path().join("merged.pdf");
+        assert_eq!(validate_pdf_save_path(ok.to_str().unwrap()).unwrap(), ok);
+        assert!(validate_pdf_save_path("").is_err());
+        assert!(validate_pdf_save_path("relative/merged.pdf").is_err());
+        assert!(validate_pdf_save_path("/nonexistent-dockyard-dir/merged.pdf").is_err());
     }
 }

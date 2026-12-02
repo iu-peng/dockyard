@@ -1,4 +1,4 @@
-import { Bell, Clipboard, FolderKanban, Gauge, HardDrive, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Radio, Search, Settings, Sun } from 'lucide-react'
+import { Bell, Clipboard, FolderKanban, Gauge, HardDrive, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Radio, Search, Settings, Sun, Wrench } from 'lucide-react'
 import * as Switch from '@radix-ui/react-switch'
 import { motion } from 'motion/react'
 import { cn } from '../../lib/cn'
@@ -14,6 +14,7 @@ const navigation = [
   { id: 'clipboard' as const, label: '剪切板', icon: Clipboard },
   { id: 'memos' as const, label: '备忘录', icon: NotebookPen },
   { id: 'reminders' as const, label: '通知提醒', icon: Bell },
+  { id: 'tools' as const, label: '工具集', icon: Wrench },
 ]
 
 const themeOptions = [

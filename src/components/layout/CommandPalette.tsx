@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowRight, Bell, CircleStop, Clipboard, FolderKanban, Gauge, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Play, Radio, Search, Settings, Sun,
+  ArrowRight, Bell, CircleStop, Clipboard, FolderKanban, Gauge, LayoutDashboard, Monitor, Moon, NotebookPen, Pause, Play, Radio, Search, Settings, Sun, Wrench,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '../../lib/cn'
@@ -61,6 +61,7 @@ export function CommandPalette({
       { id: 'clipboard', title: '剪切板历史', subtitle: `${clipboardItems.length} 条记录`, icon: <Clipboard size={15} /> },
       { id: 'memos', title: '备忘录', subtitle: `${memos.length} 条本地笔记`, icon: <NotebookPen size={15} /> },
       { id: 'reminders', title: '通知提醒', subtitle: '定时与周期提醒', icon: <Bell size={15} /> },
+      { id: 'tools', title: '工具集', subtitle: 'PDF 合并与图片自动排版', icon: <Wrench size={15} /> },
       { id: 'settings', title: '设置', subtitle: '扫描目录、AI 助手与本地数据', icon: <Settings size={15} /> },
     ]
 

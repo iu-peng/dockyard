@@ -71,9 +71,10 @@
 .panel-tabs button.active span { background: var(--blue-soft); color: var(--blue); }
 .panel-tabs button svg { flex-shrink: 0; }
 .panel-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
-.panel-footer { min-height: 30px; flex: 0 0 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-top: 1px solid var(--border-soft); color: var(--muted); font-size: 10.5px; background: var(--sidebar); }
-.panel-footer button { border: 0; background: transparent; color: var(--text-secondary); font-size: 10.5px; padding: 0; }
-.panel-footer button:hover { color: var(--red); }
+.panel-footer { min-height: 36px; flex: 0 0 36px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 10px; border-top: 1px solid var(--border-soft); background: var(--sidebar); }
+.panel-footer .icon-button { width: 26px; height: 26px; color: var(--text-secondary); }
+.panel-footer .icon-button:hover { color: var(--text); background: var(--surface-hover); }
+.panel-footer .icon-button.is-danger:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 .panel-quit-confirm { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 18px 16px; }
 .panel-quit-confirm strong { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
 .panel-quit-confirm p { margin: 6px 0 16px; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }

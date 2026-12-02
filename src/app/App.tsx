@@ -102,7 +102,7 @@ export default function App() {
       onClipboardSaveFailed((message) => { if (mounted) notify('剪切板保存失败', message) }),
       onNavigate((next) => {
         if (!mounted) return
-        setView((['overview', 'projects', 'services', 'quotas', 'clipboard', 'memos', 'reminders', 'settings'].includes(next) ? next : 'overview') as ViewId)
+        setView((['overview', 'projects', 'services', 'quotas', 'clipboard', 'memos', 'reminders', 'tools', 'settings'].includes(next) ? next : 'overview') as ViewId)
         setQuickOpen(false)
         setCommandOpen(false)
       }),

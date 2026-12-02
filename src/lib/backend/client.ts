@@ -1,11 +1,35 @@
 import { invoke } from '@tauri-apps/api/core'
-import { open } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
 import type { Project, ScriptEntry } from '../../types'
 import type {
   AiSettings, AiSuggestion, AppBackend, ClipboardItemWire, IgnoredProject,
   MagpieConfig, OverviewTelemetry, ProjectLog, ProxyAppStatus, QuotaSnapshot,
 } from './types'
 import { fromWire } from './clipboard'
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i)
+  }
+  return out
+}
+
+interface ToolLocalFileWire {
+  name: string
+  mime: string
+  base64: string
+}
 
 export const backend: AppBackend = {
   scanAll: () => invoke<Project[]>('scan_all_projects'),
@@ -52,6 +76,26 @@ export const backend: AppBackend = {
   hideQuickWindow: () => invoke<void>('hide_quick_window'),
   openDataDir: () => invoke<void>('open_data_dir'),
   saveMemoMarkdown: (title, content) => invoke<string>('save_memo_markdown', { title, content }),
+  savePdfFile: async (defaultFileName, bytes) => {
+    const chosen = await save({
+      title: '保存合并后的 PDF',
+      defaultPath: defaultFileName,
+      filters: [{ name: 'PDF 文档', extensions: ['pdf'] }],
+    })
+    if (!chosen) return null
+    const path = chosen.toLowerCase().endsWith('.pdf') ? chosen : `${chosen}.pdf`
+    return invoke<string>('save_pdf_file', { path, base64: bytesToBase64(bytes) })
+  },
+  ocrImageText: (bytes) => invoke<string>('ocr_image_text', { base64: bytesToBase64(bytes) }),
+  readToolFiles: async (paths) => {
+    const items = await invoke<ToolLocalFileWire[]>('read_tool_files', { paths })
+    return items.map((item) => {
+      const bytes = base64ToBytes(item.base64)
+      const safe = new Uint8Array(bytes.byteLength)
+      safe.set(bytes)
+      return new File([safe], item.name, { type: item.mime })
+    })
+  },
   getAiSettings: () => invoke<AiSettings>('get_ai_settings'),
   setAiApiKey: (key) => invoke<AiSettings>('set_ai_api_key', { key }),
   clearAiApiKey: () => invoke<AiSettings>('clear_ai_api_key'),

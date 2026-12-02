@@ -1,0 +1,170 @@
+/* 工具集页：工具入口网格 + 独立工具主内容区（空态满屏上传、轻量化栅格卡片、GPU FLIP 拖动归位、预览/导出抽屉） */
+.tools-view { display: flex; flex-direction: column; min-height: 0; position: relative; }
+.tools-body { flex: 1; min-height: 0; padding: 6px 24px 24px; max-width: 1360px; width: 100%; margin: 0 auto; overflow-y: auto; }
+
+/* 工具集入口网格 */
+.tools-hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.tools-hub-card { padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-sm); transition: border-color .16s ease, background-color .16s ease, transform .14s ease, box-shadow .16s ease; }
+.tools-hub-card:hover { border-color: color-mix(in srgb, var(--accent) 48%, var(--border)); background: var(--surface-raised); transform: translateY(-2px); box-shadow: var(--shadow); }
+.tools-hub-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tools-card-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: 0 0 auto; }
+.tools-hub-badge { height: 20px; padding: 0 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border-soft); color: var(--text-secondary); font-size: 10.5px; font-weight: 560; display: inline-flex; align-items: center; }
+.tools-hub-card-body { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.tools-hub-card-body strong { font-size: 14px; font-weight: 680; color: var(--text); }
+.tools-hub-card-body p { margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.tools-hub-card-foot { padding-top: 10px; border-top: 1px solid var(--border-soft); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+
+/* 工具主内容区与悬浮控制条 */
+.pdf-tool-stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.pdf-file-input { display: none; }
+
+.tool-floating-bar { position: absolute; top: 14px; left: 20px; right: 20px; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 10px; pointer-events: none; }
+.tool-floating-back, .tool-floating-actions { pointer-events: auto; }
+.tool-floating-back { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--glass-bg); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); color: var(--text); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm); transition: border-color .15s ease, background-color .15s ease, transform .12s ease; }
+.tool-floating-back:hover { border-color: var(--border-control); background: var(--surface-raised); }
+.tool-floating-back:active { transform: scale(.97); }
+.tool-floating-actions { display: inline-flex; align-items: center; gap: 8px; padding: 3px; border-radius: 999px; background: var(--glass-bg); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border: 1px solid var(--border-soft); box-shadow: var(--shadow-sm); }
+.tool-action-count { height: 18px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; }
+
+.pdf-stage-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 60px 22px 22px; display: flex; flex-direction: column; }
+.pdf-stage-scroll.is-empty { overflow: hidden; }
+.pdf-stage-inner { max-width: 1180px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.pdf-stage-inner.is-empty { flex: 1; min-height: 0; max-width: none; }
+
+/* 上传入口：无文件时铺满主显示区，有文件时收拢为顶部细条 */
+.pdf-upload-zone { flex: 1; min-height: 260px; padding: 32px 24px; border-radius: 16px; border: 1.5px dashed var(--border-control); background: var(--surface); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; transition: border-color .15s ease, background-color .15s ease; }
+.pdf-upload-zone.is-compact { flex: 0 0 auto; min-height: 0; padding: 11px 14px; border-radius: 12px; flex-direction: row; justify-content: space-between; text-align: left; gap: 12px; }
+.pdf-upload-zone.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+.pdf-upload-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pdf-upload-zone.is-compact .pdf-upload-copy { flex-direction: row; align-items: center; gap: 10px; }
+.pdf-upload-icon { width: 46px; height: 46px; border-radius: 13px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: 0 0 auto; }
+.pdf-upload-zone.is-compact .pdf-upload-icon { width: 32px; height: 32px; border-radius: 9px; }
+.pdf-upload-copy > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pdf-upload-copy strong { font-size: 14px; font-weight: 640; color: var(--text); }
+.pdf-upload-zone.is-compact .pdf-upload-copy strong { font-size: 12.5px; }
+.pdf-upload-copy span { font-size: 11.5px; color: var(--muted); }
+
+.pdf-error-banner { padding: 9px 10px 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--red) 34%, transparent); background: color-mix(in srgb, var(--red) 9%, var(--surface)); color: var(--red); font-size: 11.5px; display: flex; align-items: center; gap: 8px; }
+.pdf-error-banner > svg { flex: 0 0 auto; }
+.pdf-error-banner > span { flex: 1; min-width: 0; word-break: break-word; }
+.pdf-error-close { width: 22px; height: 22px; flex: 0 0 auto; border: 0; border-radius: 6px; background: transparent; color: var(--red); display: inline-flex; align-items: center; justify-content: center; transition: background-color .14s ease; }
+.pdf-error-close:hover { background: color-mix(in srgb, var(--red) 14%, transparent); }
+
+/* 栅格排序区：主内容占主体 + 小巧角标 + hover 显删除 + 单行紧凑信息 */
+.pdf-grid-section { display: flex; flex-direction: column; gap: 10px; }
+.pdf-grid-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 0 2px; }
+.pdf-grid-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pdf-grid-summary strong { font-size: 13px; font-weight: 660; color: var(--text); }
+.pdf-grid-summary span { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pdf-invoice-summary b { color: var(--accent); font-weight: 700; }
+.pdf-invoice-pending { display: inline-flex; align-items: center; gap: 4px; color: var(--muted) !important; font-size: 11px !important; }
+.pdf-invoice-unrecognized { color: var(--muted) !important; font-size: 11px !important; }
+.pdf-grid-actions { display: flex; align-items: center; gap: 4px; }
+
+.pdf-sort-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 12px; align-items: stretch; }
+.pdf-grid-slot { min-width: 0; display: flex; will-change: transform; }
+.pdf-grid-card { position: relative; flex: 1; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-sm); padding: 10px 10px 9px; display: flex; flex-direction: column; gap: 8px; cursor: grab; user-select: none; touch-action: none; min-width: 0; transition: border-color .14s ease, box-shadow .14s ease, opacity .14s ease; }
+.pdf-grid-card:hover { border-color: var(--border-control); box-shadow: var(--shadow); }
+.pdf-grid-card:active { cursor: grabbing; }
+.pdf-grid-card.is-drag-slot { opacity: .22; border-style: dashed; border-color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+.pdf-drag-overlay { position: fixed; top: 0; left: 0; z-index: 65; pointer-events: none; margin: 0; will-change: transform; border-color: var(--accent); box-shadow: 0 18px 42px rgba(0, 0, 0, .26); }
+
+.pdf-order-badge { position: absolute; top: 7px; left: 7px; z-index: 2; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--surface-raised) 88%, transparent); border: 1px solid var(--border-soft); color: var(--text-secondary); font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+.pdf-card-amount { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 2; max-width: calc(100% - 62px); height: 18px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent); font-size: 10.5px; font-weight: 680; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.pdf-card-amount.is-multi { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 26%, transparent); color: var(--blue); }
+.pdf-card-amount.is-pending { background: var(--surface-soft); border-color: var(--border-soft); color: var(--muted); padding: 0 5px; }
+.pdf-card-hover-delete { position: absolute; top: 6px; right: 6px; z-index: 3; width: 22px; height: 22px; border: 1px solid color-mix(in srgb, var(--red) 28%, var(--border-soft)); border-radius: 999px; background: color-mix(in srgb, var(--surface-raised) 92%, transparent); color: var(--red); display: inline-flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .14s ease, background-color .14s ease; }
+.pdf-grid-card:hover .pdf-card-hover-delete, .pdf-grid-card:focus-within .pdf-card-hover-delete { opacity: 1; pointer-events: auto; }
+.pdf-card-hover-delete:hover { background: color-mix(in srgb, var(--red) 16%, var(--surface-raised)); }
+
+/* 主内容缩略图：占卡片主体，无多余边框背景装饰，顶部留出角标与居中金额区 */
+.pdf-card-visual { height: 140px; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 20px 2px 0; }
+.pdf-card-thumb { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 3px; background: #ffffff; box-shadow: 0 1px 5px rgba(0, 0, 0, .12); pointer-events: none; }
+.pdf-card-thumb-fallback { color: var(--blue); opacity: .82; display: grid; place-items: center; }
+
+.pdf-card-footer { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pdf-card-footer strong { font-size: 11.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-card-subline { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; font-size: 10px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pdf-card-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
+.pdf-card-tag.is-pdf { color: var(--blue); }
+.pdf-card-tag.is-ofd { color: var(--tone-rose-fg); }
+.pdf-card-tag.is-image { color: var(--accent); }
+.pdf-card-size { flex: 0 0 auto; color: var(--muted); }
+
+/* 单卡片文件预览弹窗 */
+.pdf-single-preview-body { max-height: 68vh; overflow-y: auto; background: var(--surface-soft); padding: 16px 20px; }
+.pdf-single-preview-stream { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pdf-single-preview-page { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.pdf-single-preview-page img { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; border-radius: 4px; background: #ffffff; box-shadow: var(--shadow); }
+.pdf-single-preview-page figcaption { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 右侧滑出抽屉 */
+.tool-drawer-root { position: fixed; inset: 0; z-index: 85; display: flex; justify-content: flex-end; }
+.tool-drawer-backdrop { position: absolute; inset: 0; background: rgba(10, 14, 22, .34); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.tool-drawer-panel { position: relative; z-index: 1; width: min(380px, 88vw); height: 100%; background: var(--surface-raised); border-left: 1px solid var(--border); box-shadow: -12px 0 40px rgba(0, 0, 0, .26); display: flex; flex-direction: column; overflow: hidden; will-change: transform; }
+.tool-drawer-panel.is-wide { width: min(540px, 90vw); }
+.tool-drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border-soft); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
+.tool-drawer-head.is-compact { padding: 8px 14px; align-items: center; min-height: 42px; }
+.tool-drawer-title { min-width: 0; }
+.tool-drawer-title h2 { margin: 0; font-size: 14.5px; font-weight: 680; color: var(--text); }
+.tool-drawer-head.is-compact .tool-drawer-title h2 { font-size: 13px; }
+.tool-drawer-title p { margin: 3px 0 0; font-size: 11.5px; color: var(--muted); }
+.tool-drawer-head-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.tool-drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px; }
+.tool-drawer-body.pdf-preview-drawer-body { padding: 14px 16px 20px; background: var(--surface-soft); }
+.tool-drawer-footer { padding: 10px 16px; border-top: 1px solid var(--border-soft); background: var(--surface); flex: 0 0 auto; }
+
+/* 抽屉内实时预览：浅底色 + 纸张投影 + 小字页码，无大边框套娃 */
+.pdf-preview-head-pills { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-preview-syncing { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.pdf-preview-drawer-content { min-height: 100%; display: flex; flex-direction: column; }
+.pdf-preview-empty { min-height: 220px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; color: var(--muted); padding: 20px; }
+.pdf-preview-empty strong { font-size: 13px; color: var(--text-secondary); }
+.pdf-preview-empty span { font-size: 11.5px; line-height: 1.5; max-width: 280px; word-break: break-word; }
+.pdf-preview-empty.is-error strong, .pdf-preview-empty.is-error span { color: var(--red); }
+
+.pdf-preview-stream { display: flex; flex-direction: column; gap: 18px; align-items: center; }
+.pdf-preview-page-item { width: 100%; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: zoom-in; }
+.pdf-preview-paper { display: block; max-width: 100%; max-height: 440px; width: auto; height: auto; border-radius: 4px; background: #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, .14), 0 0 0 1px color-mix(in srgb, var(--border) 65%, transparent); transition: transform .16s ease, box-shadow .16s ease; }
+.pdf-preview-page-item:hover .pdf-preview-paper { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, .18), 0 0 0 1px var(--border-control); }
+.pdf-preview-caption { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+
+.pdf-drawer-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pdf-drawer-footer-hint { font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 放大预览弹窗：GPU 跑马灯切页 */
+.pdf-carousel-stage { position: relative; height: min(60vh, 520px); overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--surface-soft); padding: 14px 18px; }
+.pdf-carousel-slide { position: absolute; inset: 14px 18px; display: flex; align-items: center; justify-content: center; will-change: transform, opacity; }
+.pdf-modal-loading { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.pdf-modal-image { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 4px; background: #ffffff; box-shadow: var(--shadow); }
+.pdf-modal-actions { align-items: center; }
+.pdf-modal-counter { font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pdf-modal-spacer { flex: 1; }
+
+/* 抽屉内导出设置 */
+.pdf-export-drawer-body { display: flex; flex-direction: column; gap: 14px; }
+.pdf-summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pdf-summary-grid > div { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border-soft); background: var(--surface-soft); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pdf-summary-grid small { font-size: 10.5px; color: var(--muted); }
+.pdf-summary-grid strong { font-size: 15px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.pdf-summary-grid span { font-size: 10.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pdf-option-block { display: flex; flex-direction: column; }
+.pdf-segment { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--segment-bg); border: 1px solid var(--border-soft); }
+.pdf-segment button { height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font-size: 11.5px; font-weight: 540; transition: color .14s ease, background-color .14s ease; }
+.pdf-segment button:hover { color: var(--text); }
+.pdf-segment button.is-selected { background: var(--segment-active); color: var(--text); font-weight: 620; box-shadow: var(--shadow-sm); }
+
+.pdf-merge-submit { width: 100%; min-height: 36px; }
+.pdf-saved-banner { padding: 10px 11px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.pdf-saved-banner > svg { flex: 0 0 auto; }
+.pdf-saved-banner > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pdf-saved-banner strong { font-size: 11.5px; font-weight: 650; }
+.pdf-saved-banner span { font-size: 10.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 960px) {
+  .tools-body { padding: 6px 16px 16px; }
+  .tool-floating-bar { left: 14px; right: 14px; top: 10px; }
+  .pdf-stage-scroll { padding: 54px 16px 18px; }
+  .pdf-sort-grid { grid-template-columns: repeat(auto-fill, minmax(154px, 1fr)); gap: 10px; }
+}

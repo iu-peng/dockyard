@@ -229,6 +229,9 @@ export interface AppBackend {
   hideQuickWindow: () => Promise<void>
   openDataDir: () => Promise<void>
   saveMemoMarkdown: (title: string, content: string) => Promise<string>
+  savePdfFile: (defaultFileName: string, bytes: Uint8Array) => Promise<string | null>
+  ocrImageText: (bytes: Uint8Array) => Promise<string>
+  readToolFiles: (paths: string[]) => Promise<File[]>
   getAiSettings: () => Promise<AiSettings>
   setAiApiKey: (key: string) => Promise<AiSettings>
   clearAiApiKey: () => Promise<AiSettings>
