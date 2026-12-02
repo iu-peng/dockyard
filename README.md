@@ -167,3 +167,9 @@ pnpm tauri build   # 生成 .app 与 .dmg，使用本地 ad hoc 签名
 
 构建不会自动安装应用。打开 DMG 后，将 Dockyard 拖到「应用程序」，再从 `/Applications/Dockyard.app` 启动；只有保留在构建目录的副本可能不会出现在启动台。当前本机已将新版复制到 `/Applications/Dockyard.app` 并向 Launch Services 注册。后续每次构建生成新包后，安装目录中的副本需要单独更新。
 
+### GitHub 自动发布
+
+每次推送到 `main`，GitHub Actions 会构建 Apple Silicon 安装包并上传到 [GitHub Releases](https://github.com/iu-peng/dockyard/releases)。一次推送包含多个提交时，以推送后的分支最新提交打包并创建标签。
+
+发布版本取 `src-tauri/tauri.conf.json` 的版本，将补丁号加上该工作流的运行编号。以 `0.1.0` 为基准，首次运行生成 `v0.1.1` 和 `Dockyard_0.1.1_aarch64.dmg`。重跑同一任务沿用原版本号，构建失败后继续推送可能出现跳号。版本仅在 CI 打包时覆盖。安装包使用 ad hoc 签名，从 GitHub 下载后 macOS 可能在首次打开时拦截。
+
