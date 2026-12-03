@@ -85,6 +85,24 @@ pub fn hide(app: &AppHandle) {
     super::set_tray_state(app, false);
 }
 
+pub fn resize(quick: &tauri::WebviewWindow, height: u32) -> Result<(), String> {
+    if quick.label() != "quick" {
+        return Err("只能调整快捷面板大小".into());
+    }
+    MainThreadMarker::new().ok_or("快捷面板必须在主线程调整大小")?;
+    let pointer = quick.ns_window().map_err(|error| error.to_string())?;
+    // quick 持有原生窗口。调整底边的位置可固定菜单栏下方的顶部锚点。
+    let window = unsafe { &*pointer.cast::<NSWindow>() };
+    let mut frame = window.frame();
+    let height = f64::from(height).clamp(1.0, HEIGHT);
+    if frame.size.height != height {
+        frame.origin.y += frame.size.height - height;
+        frame.size.height = height;
+        window.setFrame_display(frame, true);
+    }
+    Ok(())
+}
+
 fn dismiss_on_outside_click(app: &AppHandle) {
     let Some(quick) = app.get_webview_window("quick") else { return };
     if !quick.is_visible().unwrap_or(false) { return; }

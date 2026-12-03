@@ -16,7 +16,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-function base64ToBytes(base64: string): Uint8Array {
+function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64)
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) {
@@ -74,8 +74,19 @@ export const backend: AppBackend = {
   restoreProject: (id) => invoke<Project[]>('restore_project', { id }),
   showMainWindow: (view) => invoke<void>('show_main_window', { view: view ?? null }),
   hideQuickWindow: () => invoke<void>('hide_quick_window'),
+  resizeQuickWindow: (height) => invoke<void>('resize_quick_window', { height }),
   openDataDir: () => invoke<void>('open_data_dir'),
   saveMemoMarkdown: (title, content) => invoke<string>('save_memo_markdown', { title, content }),
+  saveMergedImage: async (image) => {
+    const path = await save({
+      title: '保存合并图片',
+      defaultPath: '合并图片.png',
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    })
+    if (!path) return null
+    const bytes = new Uint8Array(await image.arrayBuffer())
+    return invoke<string>('save_merged_image', { path, base64: bytesToBase64(bytes) })
+  },
   savePdfFile: async (defaultFileName, bytes) => {
     const chosen = await save({
       title: '保存合并后的 PDF',
@@ -87,14 +98,13 @@ export const backend: AppBackend = {
     return invoke<string>('save_pdf_file', { path, base64: bytesToBase64(bytes) })
   },
   ocrImageText: (bytes) => invoke<string>('ocr_image_text', { base64: bytesToBase64(bytes) }),
+  readToolImage: async (path) => {
+    const bytes = await invoke<ArrayBuffer | number[]>('read_tool_image', { path })
+    return Array.isArray(bytes) ? new Uint8Array(bytes).buffer : bytes
+  },
   readToolFiles: async (paths) => {
     const items = await invoke<ToolLocalFileWire[]>('read_tool_files', { paths })
-    return items.map((item) => {
-      const bytes = base64ToBytes(item.base64)
-      const safe = new Uint8Array(bytes.byteLength)
-      safe.set(bytes)
-      return new File([safe], item.name, { type: item.mime })
-    })
+    return items.map(({ name, mime, base64 }) => new File([base64ToBytes(base64)], name, { type: mime }))
   },
   listPrinters: () => invoke<PrinterInfo[]>('list_printers'),
   getPrinterCapabilities: (printer) => invoke<PrinterCapabilities>('get_printer_capabilities', { printer }),

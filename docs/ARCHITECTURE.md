@@ -26,7 +26,7 @@ Dockyard 是 Tauri 2 桌面应用，前端与 Rust 后端通过 IPC 通信，数
 两个 WebView：
 
 - **main**：主窗口，按需显示；关闭只隐藏，不退出。
-- **quick**：菜单栏悬浮面板，`index.html?panel=1`，无边框、置顶、失焦隐藏。
+- **quick**：菜单栏悬浮面板，`index.html?panel=1`，无边框、置顶、失焦隐藏。窗口随内容调整高度，上限 540 pt，超出时在内容区内滚动。AppKit 调整窗口底边，保持顶部对齐菜单栏图标。
 
 启动时只创建菜单栏图标，不主动打开主窗口。通过托盘左键、托盘右键菜单、Dock 图标或通知跳转打开。
 
@@ -40,6 +40,7 @@ Dockyard 是 Tauri 2 桌面应用，前端与 Rust 后端通过 IPC 通信，数
 | 剪切板 | 模拟条目 | `NSPasteboard` 轮询 + SQLite |
 | 备忘录 | 内存原型，可导出 Markdown | 仍是内存原型；导出写应用数据目录 |
 | 通知提醒 | 模拟后端 | 排程器 + macOS 通知/置顶弹窗 |
+| 工具集（图片合并） | 按需加载，逐张生成缩略图，网格计算独立于 Canvas；普通预览按布局坐标显示缩略图，整图预览和导出复用当前布局生成的 PNG，手势更新按帧合并 | Finder 拖放经 `read_tool_image` 按文件限量读取二进制，系统保存弹窗确认路径后由 `save_merged_image` 写入同目录临时文件并原子替换，浏览器端 Blob 下载 |
 | 工具集（PDF 合并） | `pdf-lib` + `pdfjs-dist` + OFD 本地解析与实时预览 + Blob 下载 / 浏览器打印 | 本地合并、实时预览、Finder 拖放导入、Apple Vision 离线 OCR、系统保存弹窗写盘与 macOS CUPS 打印（`list_printers` / `print_pdf_file`） |
 | 设置 | 部分占位 | 扫描目录、忽略项目、DeepSeek Key、主题 |
 | 菜单栏面板 | 原型浮层 | 独立原生窗口 |

@@ -159,6 +159,10 @@ const browser = await chromium.launch({
 })
 const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, acceptDownloads: true })
 const errors = []
+const imageMergeRequests = []
+page.on('request', (request) => {
+  if (request.url().includes('/ImageMergeToolView-')) imageMergeRequests.push(request.url())
+})
 page.on('pageerror', (error) => errors.push(error.message))
 page.setDefaultTimeout(12000)
 
@@ -201,13 +205,13 @@ try {
 
   // 无文件时上传区应铺满主显示区
   const emptyMetrics = await page.evaluate(() => {
-    const stage = document.querySelector('.pdf-tool-stage')?.getBoundingClientRect()
-    const zone = document.querySelector('.pdf-upload-zone')?.getBoundingClientRect()
+    const stage = document.querySelector('.merge-tool-stage')?.getBoundingClientRect()
+    const zone = document.querySelector('.merge-upload-zone')?.getBoundingClientRect()
     return stage && zone ? { stageH: stage.height, zoneH: zone.height } : null
   })
   assert.ok(emptyMetrics && emptyMetrics.zoneH > emptyMetrics.stageH * 0.72, `空态上传区应铺满主显示区，实际 ${JSON.stringify(emptyMetrics)}`)
 
-  const input = page.locator('input[type="file"].pdf-file-input')
+  const input = page.getByLabel('选择要合并的 PDF、OFD 或图片')
   await input.setInputFiles([
     { name: '01-single.pdf', mimeType: 'application/pdf', buffer: singlePdf },
     { name: '02-multi.pdf', mimeType: 'application/pdf', buffer: multiPdf },
@@ -235,9 +239,9 @@ try {
   await input.setInputFiles([
     { name: 'unsupported.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
   ])
-  await page.locator('.pdf-error-banner').waitFor()
+  await page.locator('.merge-error-banner').waitFor()
   await page.getByRole('button', { name: '关闭提示' }).click()
-  await page.locator('.pdf-error-banner').waitFor({ state: 'detached' })
+  await page.locator('.merge-error-banner').waitFor({ state: 'detached' })
 
   // 点击单张卡片仅预览当前文件，无切换按钮
   await page.locator('.pdf-grid-card').nth(2).click()
@@ -310,20 +314,259 @@ try {
   assert.ok(widePageSize.width > widePageSize.height, `横图页应为横向 A4，实际 ${widePageSize.width}x${widePageSize.height}`)
   assert.ok(ofdPageSize.width > ofdPageSize.height, `横向 OFD 发票应为横向 A4，实际 ${ofdPageSize.width}x${ofdPageSize.height}`)
 
-  // 2. Tauri 桌面端 Base64 IPC 保存路径测试
+  // 2. 图片合并：懒加载、占位预览、顺序调整、导出像素与最小窗口
+  assert.equal(imageMergeRequests.length, 0, '首页与 PDF 工具无需加载图片合并模块')
+  await page.getByRole('button', { name: '关闭抽屉' }).click()
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.getByRole('button', { name: '返回工具集' }).click()
+  await page.locator('.tools-hub-card').filter({ hasText: '图片合并' }).click()
+  await page.getByRole('heading', { name: '图片合并', exact: true }).waitFor()
+  assert.equal(imageMergeRequests.length, 1)
+  const exportImage = page.getByRole('button', { name: '导出 PNG' })
+  assert.ok(await exportImage.isDisabled())
+  assert.ok(await page.locator('.merge-upload-zone:not(.is-compact)').isVisible())
+  assert.equal(await page.locator('.image-merge-cell').count(), 0)
+
+  await page.evaluate(() => {
+    const decode = window.createImageBitmap
+    const encode = HTMLCanvasElement.prototype.toBlob
+    let liveBitmaps = 0
+    window.thumbnailBitmapCounts = []
+    window.createImageBitmap = async (...args) => {
+      const bitmap = await decode(...args)
+      const close = bitmap.close.bind(bitmap)
+      liveBitmaps += 1
+      bitmap.close = () => {
+        close()
+        liveBitmaps -= 1
+      }
+      return bitmap
+    }
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.thumbnailBitmapCounts.push(liveBitmaps)
+      return encode.apply(this, args)
+    }
+    window.restoreThumbnailInstrumentation = () => {
+      window.createImageBitmap = decode
+      HTMLCanvasElement.prototype.toBlob = encode
+      return window.thumbnailBitmapCounts
+    }
+  })
+  const browserDrop = [
+    ['wide.png', landscapePng.toString('base64')],
+    ['tall.png', portraitPng.toString('base64')],
+    ['broken.png', Buffer.from('invalid png').toString('base64')],
+  ]
+  const browserStage = page.locator('.merge-tool-stage')
+  await browserStage.evaluate((stage, files) => {
+    const drag = new DataTransfer()
+    for (const [name, data] of files) {
+      drag.items.add(new File([Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0))], name, { type: 'image/png' }))
+    }
+    window.imageDrop = drag
+    stage.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: drag }))
+  }, browserDrop)
+  assert.ok(await browserStage.evaluate((stage) => stage.classList.contains('is-dragover')))
+  await browserStage.evaluate((stage) => {
+    stage.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.imageDrop }))
+  })
+  assert.ok(await browserStage.evaluate((stage) => !stage.classList.contains('is-dragover')))
+  await page.getByRole('alert').filter({ hasText: 'broken.png' }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.restoreThumbnailInstrumentation()), [0, 0], '缩略图编码前已释放原图位图')
+  assert.equal(await page.locator('.image-merge-cell img').count(), 2)
+  assert.equal(await page.getByLabel('行数', { exact: true }).inputValue(), '1')
+  await page.getByRole('button', { name: '上移 tall.png' }).click()
+  assert.equal(await page.locator('.image-merge-cell img').first().getAttribute('alt'), 'tall.png')
+
+  await page.evaluate(() => {
+    const decode = window.createImageBitmap
+    window.imageMergeDecodes = 0
+    window.createImageBitmap = (...args) => {
+      window.imageMergeDecodes += 1
+      return decode(...args)
+    }
+  })
+  const rowStepper = page.getByRole('button', { name: '增加行数' })
+  assert.ok((await rowStepper.boundingBox()).width >= 32 && (await rowStepper.boundingBox()).height >= 32)
+  await rowStepper.click()
+  assert.equal(await page.getByLabel('行数', { exact: true }).inputValue(), '2')
+  await page.getByRole('button', { name: '减少行数' }).click()
+  assert.equal(await page.getByLabel('行数', { exact: true }).inputValue(), '1')
+  assert.ok(await page.getByRole('button', { name: '减少行数' }).isDisabled())
+  await page.getByRole('button', { name: '减少列数' }).click()
+  await page.getByRole('alert').filter({ hasText: '还有 1 张图片未排入' }).waitFor()
+  assert.ok(await exportImage.isDisabled())
+  await page.getByRole('button', { name: '增加列数' }).click()
+  await page.getByRole('button', { name: '增加图片最长边（px）' }).click()
+  assert.equal(await page.getByLabel('图片最长边（px）', { exact: true }).inputValue(), '576')
+  await page.getByLabel('图片最长边（px）', { exact: true }).fill('80')
+  await page.getByLabel('间距（px）', { exact: true }).fill('10')
+  await page.getByLabel('外边距（px）', { exact: true }).fill('5')
+  await page.getByLabel('行数', { exact: true }).fill('2')
+  await page.getByText('140 × 180 px', { exact: true }).waitFor()
+  const inlinePaper = page.locator('.image-merge-paper')
+  const positions = await inlinePaper.locator('.image-merge-cell').evaluateAll((cells) => cells.map((cell) => {
+    const paper = cell.parentElement.getBoundingClientRect()
+    const box = cell.getBoundingClientRect()
+    return [
+      (box.x - paper.x) / paper.width * 140,
+      (box.y - paper.y) / paper.height * 180,
+      box.width / paper.width * 140,
+      box.height / paper.height * 180,
+    ].map(Math.round)
+  }))
+  assert.deepEqual(positions, [[5, 5, 40, 80], [55, 25, 80, 40]], '预览按原图比例排版，空白区域与导出一致')
+
+  assert.equal(await page.evaluate(() => window.imageMergeDecodes), 0, '调整布局无需再次解码原图')
+  assert.ok(await page.locator('.image-merge-body').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await page.getByRole('button', { name: '放大预览整图' }).click()
+  const fullPreview = page.getByRole('dialog', { name: '整图预览' })
+  await fullPreview.getByText('140 × 180 px', { exact: true }).waitFor()
+  const previewImage = fullPreview.getByRole('img', { name: '合并图片导出预览' })
+  await fullPreview.getByRole('button', { name: '100% 原尺寸' }).click()
+  const previewBytes = await previewImage.evaluate(async (img) => {
+    await img.decode()
+    const bounds = img.getBoundingClientRect()
+    const bytes = await (await fetch(img.src)).arrayBuffer()
+    return { size: [img.naturalWidth, img.naturalHeight], screen: [bounds.width, bounds.height], bytes: [...new Uint8Array(bytes)] }
+  })
+  assert.deepEqual(previewBytes.size, [140, 180])
+  assert.deepEqual(previewBytes.screen, previewBytes.size)
+  await fullPreview.getByRole('button', { name: '关闭' }).click()
+  await fullPreview.waitFor({ state: 'hidden' })
+  assert.equal(await page.evaluate(() => window.imageMergeDecodes), 2, '放大预览按导出尺寸解码原图')
+
+  const imageDownloadPromise = page.waitForEvent('download')
+  await exportImage.click()
+  const imageDownload = await imageDownloadPromise
+  assert.equal(imageDownload.suggestedFilename(), '合并图片.png')
+  const png = await readFile(await imageDownload.path())
+  assert.deepEqual(png, Buffer.from(previewBytes.bytes), '放大预览和下载复用同一个 PNG')
+  assert.equal(await page.evaluate(() => window.imageMergeDecodes), 2, '预览后直接导出复用已生成内容')
+  const pixels = await page.evaluate(async (base64) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    return {
+      size: [image.width, image.height],
+      samples: [[25, 45], [95, 45], [50, 45], [25, 135], [1, 1], [56, 8]].map(
+        ([x, y]) => [...context.getImageData(x, y, 1, 1).data],
+      ),
+    }
+  }, png.toString('base64'))
+  assert.deepEqual(pixels, {
+    size: [140, 180],
+    samples: [[77, 163, 255, 255], [48, 209, 140, 255], ...Array(4).fill([255, 255, 255, 255])],
+  })
+  await page.getByRole('button', { name: '从列表移除 tall.png' }).click()
+  assert.equal(await page.locator('.image-merge-cell img').count(), 1)
+  await page.getByText('180 × 100 px', { exact: true }).waitFor()
+  await page.getByLabel('图片最长边（px）', { exact: true }).fill('800')
+  await page.getByRole('button', { name: '放大预览整图' }).click()
+  await fullPreview.getByText('1620 × 820 px', { exact: true }).waitFor()
+  await previewImage.evaluate((img) => img.decode())
+  const fitBounds = await previewImage.boundingBox()
+  assert.ok(fitBounds.width < 1620 && fitBounds.height < 820)
+  await fullPreview.getByRole('button', { name: '100% 原尺寸' }).click()
+  const scroller = fullPreview.getByRole('region', { name: '整图预览，可缩放和滚动' })
+  assert.ok(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollHeight > el.clientHeight))
+  assert.ok((await scroller.boundingBox()).height > 490, '预览区在最小窗口中占用可用高度')
+  const closeBounds = await fullPreview.getByRole('button', { name: '关闭' }).boundingBox()
+  const originalBounds = await fullPreview.getByRole('button', { name: '100% 原尺寸' }).boundingBox()
+  assert.ok(originalBounds.x + originalBounds.width <= closeBounds.x && Math.abs(originalBounds.y - closeBounds.y) < 6)
+
+  // Ctrl + 滚轮是 Chromium 的触控板捏合事件；WKWebView 使用 gesture 系列事件。
+  const zoomPercent = fullPreview.getByLabel('当前缩放比例')
+  const synchronousLayoutReads = await scroller.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    element.scrollTo(200, 100)
+    const x = rect.left + 260
+    const y = rect.top + 170
+    const image = element.querySelector('img')
+    const before = image.getBoundingClientRect()
+    const fraction = [(x - before.left) / before.width, (y - before.top) / before.height]
+    const measure = Element.prototype.getBoundingClientRect
+    let reads = 0
+    try {
+      Element.prototype.getBoundingClientRect = function () {
+        if (this === image || this === element) reads += 1
+        return measure.call(this)
+      }
+      for (let index = 0; index < 4; index++) {
+        element.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -10, clientX: x, clientY: y, cancelable: true }))
+      }
+    } finally {
+      Element.prototype.getBoundingClientRect = measure
+    }
+    element.dataset.zoomAnchor = JSON.stringify({ x, y, fraction })
+    return reads
+  })
+  assert.equal(synchronousLayoutReads, 0, '同一帧内的四次手势事件不立即测量布局')
+  await zoomPercent.filter({ hasText: '149%' }).waitFor()
+  assert.ok(await scroller.evaluate((element) => {
+    const { x, y, fraction } = JSON.parse(element.dataset.zoomAnchor)
+    const after = element.querySelector('img').getBoundingClientRect()
+    return Math.abs(after.left + after.width * fraction[0] - x) < 2
+      && Math.abs(after.top + after.height * fraction[1] - y) < 2
+  }), '放大后手势中心保持在同一图像位置')
+  await scroller.evaluate((element) => {
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+      const event = new MouseEvent(type, { cancelable: true })
+      Object.defineProperty(event, 'scale', { value: 0.5 })
+      element.dispatchEvent(event)
+    }
+  })
+  await zoomPercent.filter({ hasText: '75%' }).waitFor()
+  await scroller.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const center = { x: rect.left + 260, y: rect.top + 170 }
+    for (const [type, offset] of [['touchstart', 40], ['touchmove', 80], ['touchend', 0]]) {
+      const touches = offset ? [-offset, offset].map((x, identifier) => new Touch({
+        identifier, target: element, clientX: center.x + x, clientY: center.y,
+      })) : []
+      element.dispatchEvent(new TouchEvent(type, { cancelable: true, touches }))
+    }
+  })
+  await zoomPercent.filter({ hasText: '149%' }).waitFor()
+  await fullPreview.getByRole('button', { name: '适合窗口' }).click()
+  assert.equal(await fullPreview.getByRole('button', { name: '适合窗口' }).getAttribute('aria-pressed'), 'true')
+
+  await fullPreview.getByRole('button', { name: '关闭' }).click()
+
+  // 3. Tauri 桌面端 Base64 IPC 保存路径测试
   const desktopPage = await browser.newPage({ viewport: { width: 900, height: 600 } })
   desktopPage.on('pageerror', (error) => errors.push(error.message))
   desktopPage.setDefaultTimeout(12000)
   await desktopPage.route('https://dockyard.test/**', serve)
-  await desktopPage.addInitScript(() => {
+  await desktopPage.addInitScript(({ finderPng, finderOfd }) => {
     let nextId = 1
+    const callbacks = new Map()
+    const listeners = new Map()
+    window.emitFinderDrag = (event, paths) => {
+      for (const [id, subscription] of listeners) {
+        if (subscription.event === event) callbacks.get(subscription.handler)?.({ event, id, payload: { paths, position: { x: 150, y: 150 } } })
+      }
+    }
+    window.countFinderListeners = (event) => [...listeners.values()].filter((subscription) => subscription.event === event).length
+    window.readFinderPaths = []
     window.__DOCKYARD_TOOLS_SAVED__ = []
     window.__DOCKYARD_TOOLS_PRINTED__ = []
+    window.__DOCKYARD_PNG_SAVED__ = []
+    let pngDialogCount = 0
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
     window.__TAURI_INTERNALS__ = {
-      metadata: { currentWindow: { label: 'main' } },
-      transformCallback() { return nextId++ },
-      unregisterCallback() {},
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback(callback) {
+        const id = nextId++
+        callbacks.set(id, callback)
+        return id
+      },
+      unregisterCallback(id) { callbacks.delete(id) },
       invoke(command, args) {
         if (command === 'get_bootstrap') return Promise.resolve({ projects: [], scanRoots: [], dataDir: '/tmp/dockyard-test' })
         if (command === 'get_clipboard_items') return Promise.resolve([])
@@ -333,9 +576,39 @@ try {
         if (command === 'set_theme') return Promise.resolve()
         if (command === 'get_requested_main_view') return Promise.resolve('tools')
         if (command === 'get_overview_telemetry') return Promise.reject(new Error('not needed in tools smoke'))
-        if (command === 'plugin:event|listen') return Promise.resolve(nextId++)
-        if (command.startsWith('plugin:window|') || command === 'plugin:event|unlisten') return Promise.resolve()
-        if (command === 'plugin:dialog|save') return Promise.resolve('/tmp/merged-desktop-output.pdf')
+        if (command === 'plugin:event|listen') {
+          const id = nextId++
+          listeners.set(id, args)
+          return Promise.resolve(id)
+        }
+        if (command === 'plugin:event|unlisten') {
+          listeners.delete(args.eventId)
+          return Promise.resolve()
+        }
+        if (command.startsWith('plugin:window|')) return Promise.resolve()
+        if (command === 'read_tool_files') {
+          return Promise.resolve([
+            { name: '03-wide.png', mime: 'image/png', base64: finderPng },
+            { name: '05-invoice.ofd', mime: 'application/ofd', base64: finderOfd },
+          ])
+        }
+        if (command === 'read_tool_image') {
+          window.readFinderPaths.push(args.path)
+          const bytes = Uint8Array.from(atob(finderPng), (byte) => byte.charCodeAt(0))
+          if (args.path === '/tmp/dockyard-finder-wide.png') return Promise.resolve(bytes.buffer)
+          if (args.path === '/tmp/dockyard-finder-fallback.png') return Promise.resolve([...bytes])
+          return Promise.reject('无法读取图片文件')
+        }
+        if (command === 'plugin:dialog|save') {
+          if (args.options.defaultPath === '合并图片.png') {
+            return Promise.resolve(pngDialogCount++ ? '/tmp/merged-desktop-output.png' : null)
+          }
+          return Promise.resolve('/tmp/merged-desktop-output.pdf')
+        }
+        if (command === 'save_merged_image') {
+          window.__DOCKYARD_PNG_SAVED__.push({ path: args.path, base64: args.base64 })
+          return Promise.resolve(args.path)
+        }
         if (command === 'save_pdf_file') {
           window.__DOCKYARD_TOOLS_SAVED__.push({ path: args.path, headerOk: String(args.base64).startsWith('JVBERi0') })
           return Promise.resolve(args.path)
@@ -379,15 +652,13 @@ try {
         return Promise.resolve([])
       },
     }
-  })
+  }, { finderPng: landscapePng.toString('base64'), finderOfd: sampleOfd.toString('base64') })
 
   await desktopPage.goto('https://dockyard.test/', { waitUntil: 'networkidle' })
   await desktopPage.getByRole('button', { name: /^工具集/ }).click()
   await desktopPage.locator('.tools-hub-card').filter({ hasText: 'PDF 合并' }).click()
-  await desktopPage.locator('input[type="file"].pdf-file-input').setInputFiles([
-    { name: '03-wide.png', mimeType: 'image/png', buffer: landscapePng },
-    { name: '05-invoice.ofd', mimeType: 'application/ofd', buffer: sampleOfd },
-  ])
+  await desktopPage.waitForFunction(() => window.countFinderListeners('tauri://drag-drop') === 1)
+  await desktopPage.evaluate(() => window.emitFinderDrag('tauri://drag-drop', ['/tmp/03-wide.png', '/tmp/05-invoice.ofd']))
   await desktopPage.locator('.pdf-grid-card').nth(1).waitFor()
   // 验证顶部发票张数与合计金额统计 + 单卡顶部居中金额标签（图片 OCR ¥14.58 + OFD ¥16.80 = 31.38）
   await desktopPage.locator('.pdf-invoice-summary', { hasText: '发票共 2 张，合计 31.38 元' }).waitFor()
@@ -481,10 +752,41 @@ try {
     fitToPage: false,
     orientation: 'auto',
   })
+  await desktopPage.getByRole('button', { name: '返回工具集' }).click()
+  await desktopPage.locator('.tools-hub-card').filter({ hasText: '图片合并' }).click()
+  await desktopPage.waitForFunction(() => window.countFinderListeners('tauri://drag-leave') === 1)
+  const desktopStage = desktopPage.locator('.merge-tool-stage')
+  const finderPaths = ['/tmp/unsupported.pdf', '/tmp/not-found.png', '/tmp/dockyard-finder-wide.png', '/tmp/dockyard-finder-fallback.png']
+  await desktopPage.evaluate((paths) => window.emitFinderDrag('tauri://drag-enter', paths), finderPaths)
+  await desktopPage.locator('.merge-tool-stage.is-dragover').waitFor()
+  await desktopPage.evaluate((paths) => window.emitFinderDrag('tauri://drag-drop', paths), finderPaths)
+  await desktopPage.getByRole('alert').filter({ hasText: 'not-found.png' }).waitFor()
+  await desktopPage.getByRole('img', { name: 'dockyard-finder-wide.png' }).waitFor()
+  await desktopPage.getByRole('img', { name: 'dockyard-finder-fallback.png' }).waitFor()
+  assert.ok(await desktopStage.evaluate((stage) => !stage.classList.contains('is-dragover')))
+  assert.deepEqual(await desktopPage.evaluate(() => window.readFinderPaths), finderPaths.slice(1))
+  const desktopExport = desktopPage.getByRole('button', { name: '导出 PNG' })
+  await desktopExport.click()
+  await desktopExport.waitFor()
+  assert.equal(await desktopPage.evaluate(() => window.__DOCKYARD_PNG_SAVED__.length), 0, '取消保存时不写入文件')
+  await desktopExport.click()
+  await desktopPage.getByText('图片已导出', { exact: true }).waitFor()
+  const savedPng = await desktopPage.evaluate(() => window.__DOCKYARD_PNG_SAVED__[0])
+  assert.equal(savedPng.path, '/tmp/merged-desktop-output.png')
+  assert.equal(Buffer.from(savedPng.base64, 'base64').subarray(1, 4).toString(), 'PNG')
+  await desktopPage.getByLabel('外边距（px）', { exact: true }).fill('0')
+  await desktopExport.click()
+  await desktopPage.waitForFunction(() => window.__DOCKYARD_PNG_SAVED__.length === 2)
+  const replacementPng = await desktopPage.evaluate(() => window.__DOCKYARD_PNG_SAVED__[1])
+  assert.equal(replacementPng.path, savedPng.path, '确认替换后应保存到系统弹窗返回的同一路径')
+  assert.notEqual(replacementPng.base64, savedPng.base64)
+
+  await desktopPage.getByRole('button', { name: '返回工具集' }).click()
+  await desktopPage.waitForFunction(() => window.countFinderListeners('tauri://drag-drop') === 0)
   await desktopPage.close()
 
   assert.equal(errors.length, 0, `页面不应存在未捕获异常：${errors.join('; ')}`)
-  console.log('tools smoke passed: PDF + OFD + images (6 pages, live preview, A4 orientation) + desktop Base64 IPC + print')
+  console.log('tools smoke passed: PDF/OFD merge, print, binary Finder image import, bounded preview work, PNG render and save IPC')
 } finally {
   await browser.close()
 }

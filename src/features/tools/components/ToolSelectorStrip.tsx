@@ -1,4 +1,4 @@
-import { ArrowRight, FileStack } from 'lucide-react'
+import { ArrowRight, FileStack, Images } from 'lucide-react'
 import type { ToolDescriptor, ToolId } from '../toolsModel'
 
 export interface ToolSelectorStripProps {
@@ -20,7 +20,7 @@ export function ToolSelectorStrip({ tools, onSelect }: ToolSelectorStripProps) {
         >
           <div className="tools-hub-card-top">
             <span className="tools-card-icon">
-              <FileStack size={17} />
+              {tool.id === 'image-merge' ? <Images size={17} /> : <FileStack size={17} />}
             </span>
             <span className="tools-hub-badge">{tool.badge}</span>
           </div>

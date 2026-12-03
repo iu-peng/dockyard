@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import {
   Bell, Clipboard, ExternalLink, FolderKanban, Laptop, LogOut, Network, RefreshCw, Search, Settings,
 } from 'lucide-react'
 import { Button, IconButton } from '../../components/ui'
-import { cn } from '../../lib/cn'
 import { initialClipboard, initialLogs, initialProjects } from '../../data/seed'
 import useWorkspaceTheme from '../../hooks/useWorkspaceTheme'
 import {
@@ -19,14 +19,20 @@ import { PanelProjects } from './components/PanelProjects'
 import { PanelServices } from './components/PanelServices'
 import { PanelSystem } from './components/PanelSystem'
 
-type PanelTab = 'system' | 'projects' | 'services' | 'clipboard' | 'reminders'
 const PANEL_TAB_STORAGE_KEY = 'dockyard-panel-tab'
-const VALID_PANEL_TABS: PanelTab[] = ['system', 'projects', 'services', 'clipboard', 'reminders']
+const PANEL_TABS = [
+  { id: 'system', label: '本机', Icon: Laptop },
+  { id: 'projects', label: '项目', Icon: FolderKanban },
+  { id: 'services', label: '服务', Icon: Network },
+  { id: 'clipboard', label: '剪贴板', Icon: Clipboard },
+  { id: 'reminders', label: '通知', Icon: Bell },
+] as const
+type PanelTab = typeof PANEL_TABS[number]['id']
 
 function loadSavedTab(): PanelTab {
   try {
-    const saved = window.localStorage.getItem(PANEL_TAB_STORAGE_KEY) as PanelTab | null
-    if (saved && VALID_PANEL_TABS.includes(saved)) return saved
+    const saved = window.localStorage.getItem(PANEL_TAB_STORAGE_KEY)
+    return PANEL_TABS.find(({ id }) => id === saved)?.id ?? 'system'
   } catch {
     // ignore storage errors
   }
@@ -66,6 +72,19 @@ export default function QuickPanelApp() {
   const spinTimer = useRef<number | undefined>(undefined)
   const manualStopIds = useRef<Set<string>>(new Set())
   const demoTimers = useRef<number[]>([])
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!isTauri || !panel) return
+
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(panel.getBoundingClientRect().height)
+      void backend.resizeQuickWindow(height).catch((error) => console.error('调整快捷面板高度失败', error))
+    })
+    observer.observe(panel, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [])
 
   const selectTab = useCallback((next: PanelTab) => {
     setTab(next)
@@ -312,14 +331,21 @@ export default function QuickPanelApp() {
   const mainViewForTab: ViewId = tab === 'system' ? 'overview' : tab
 
   return (
-    <div className="panel-root workspace-panel">
-      <nav className="panel-tabs workspace-tabs" aria-label="工作区">
-        <button className={cn(tab === 'system' && 'active')} onClick={() => selectTab('system')}><Laptop size={12} />本机</button>
-        <button className={cn(tab === 'projects' && 'active')} onClick={() => selectTab('projects')}><FolderKanban size={12} />项目<span>{projects.length}</span></button>
-        <button className={cn(tab === 'services' && 'active')} onClick={() => selectTab('services')}><Network size={12} />服务</button>
-        <button className={cn(tab === 'clipboard' && 'active')} onClick={() => selectTab('clipboard')}><Clipboard size={12} />剪贴板</button>
-        <button className={cn(tab === 'reminders' && 'active')} aria-pressed={tab === 'reminders'}
-          onClick={() => selectTab('reminders')}><Bell size={12} />通知</button>
+    <div className="panel-root workspace-panel" ref={panelRef}>
+      <nav
+        className="panel-tabs workspace-tabs"
+        aria-label="工作区"
+        style={{
+          '--panel-tab-count': PANEL_TABS.length,
+          '--panel-tab-index': PANEL_TABS.findIndex(({ id }) => id === tab),
+        } as CSSProperties}
+      >
+        <span className="panel-tab-slider" aria-hidden="true" />
+        {PANEL_TABS.map(({ id, label, Icon }) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => selectTab(id)}>
+            <Icon size={12} />{label}{id === 'projects' && <span>{projects.length}</span>}
+          </button>
+        ))}
       </nav>
       {confirmQuit ? (
         <div className="panel-quit-confirm" role="alertdialog" aria-labelledby="panel-quit-title" aria-describedby="panel-quit-description">

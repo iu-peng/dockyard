@@ -30,18 +30,52 @@ try {
   const filterColor = await page.locator('.memo-filters button.active').evaluate((el) => getComputedStyle(el).color)
   assert.notEqual(filterColor, 'rgb(135, 145, 136)', '筛选选中态应有明显颜色区分')
 
-  // 悬浮面板：紧凑项目行 + 状态圆点 + 四个标签页。
+  // 悬浮面板：紧凑项目行、状态圆点、标签选中态与内容高度。
   const panel = await context.newPage()
   panel.on('pageerror', (error) => errors.push(error.message))
   await panel.setViewportSize({ width: 340, height: 540 })
   await panel.goto(new URL('?panel=1', baseURL).href, { waitUntil: 'networkidle' })
+  await panel.getByRole('button', { name: /项目/ }).click()
   await panel.locator('.panel-project-card').first().waitFor()
 
-  const rowHeight = await panel.locator('.panel-project-card').first().evaluate((el) => el.getBoundingClientRect().height)
+  const rowHeight = await panel.locator('.panel-project-row').first().evaluate((el) => el.getBoundingClientRect().height)
   assert.ok(rowHeight < 52, `小窗项目行应更紧凑，实际高度 ${rowHeight}`)
   assert.ok(await panel.locator('.panel-project-card .status-dot').count() > 0, '小窗项目行应有状态圆点')
-  assert.equal(await panel.locator('.workspace-tabs button').count(), 4, '小窗应有 4 个标签页')
+  assert.equal(await panel.locator('.workspace-tabs button').count(), 5, '小窗应有 5 个标签页')
   assert.ok(await panel.getByRole('button', { name: /服务/ }).count() > 0, '小窗应缺少服务标签页')
+  const activeTab = await panel.locator('.panel-tab-slider').evaluate(async (slider) => {
+    await Promise.all(slider.getAnimations().map((animation) => animation.finished))
+    const button = slider.parentElement.querySelector('[aria-pressed="true"]')
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--accent-strong').trim()
+    return {
+      background: getComputedStyle(slider).backgroundColor,
+      color,
+      offset: Math.abs(slider.getBoundingClientRect().x - button.getBoundingClientRect().x),
+      transition: getComputedStyle(slider).transitionProperty,
+    }
+  })
+  assert.equal(activeTab.background, `rgb(${hexToRgb(activeTab.color)})`, '选中标签应使用强调色')
+  assert.ok(activeTab.offset < 1, '滑块应移动到选中标签下方')
+  assert.equal(activeTab.transition, 'transform', '滑块应通过位移动画切换标签')
+  const panelLayout = () => panel.locator('.panel-root').evaluate((root) => {
+    const body = root.querySelector('.panel-project-scroll')
+    return {
+      height: root.getBoundingClientRect().height,
+      overflow: body.scrollHeight - body.clientHeight,
+      footerGap: root.getBoundingClientRect().bottom - root.querySelector('.panel-footer').getBoundingClientRect().bottom,
+    }
+  })
+  const tall = await panel.locator('.panel-card-list').evaluate((list) => {
+    const rows = Array.from({ length: 12 }, () => list.firstElementChild.cloneNode(true))
+    list.append(...rows)
+    const root = list.closest('.panel-root')
+    const scroll = list.closest('.panel-project-scroll')
+    const result = { height: root.offsetHeight, overflow: scroll.scrollHeight - scroll.clientHeight }
+    rows.forEach((row) => row.remove())
+    return result
+  })
+  assert.equal(tall.height, 540, '内容多时应收在最大高度内')
+  assert.ok(tall.overflow > 0, '达到最大高度后内容区应可滚动')
 
   // 操作按钮带状态色：停止=红、运行=绿、待配置=琥珀。
   const palette = await panel.evaluate(() => {
@@ -67,6 +101,8 @@ try {
   await panel.getByRole('button', { name: /服务/ }).click()
   await panel.waitForTimeout(300)
   await panel.getByText('请在 Dockyard 桌面端查看服务', { exact: true }).waitFor()
+  const short = await panelLayout()
+  assert.ok(short.height < 540 && short.overflow <= 1 && short.footerGap <= 1, '内容少时应该缩短面板并让页脚贴底')
 
   // 退出确认：只有运行中的服务才需要选择；布局必须收在小窗内容区内。
   await panel.getByRole('button', { name: /项目/ }).first().click()
@@ -94,7 +130,7 @@ try {
   await panel.locator('.panel-project-card').first().waitFor()
 
   assert.deepEqual(errors, [], `浏览器运行错误：${errors.join('; ')}`)
-  console.log(JSON.stringify({ ok: true, checks: ['备忘录主内容去外框并铺满', '备忘录顶部区域压缩', '备忘录筛选选中态加深', '小窗项目行紧凑行高', '小窗项目状态圆点', '小窗四个标签页含本地服务', '服务标签页浏览器提示与主窗口一致', '停止按钮红色', '运行按钮绿色', '配置按钮琥珀色', '退出确认按钮纵向等宽', '退出确认不压页脚且内容完整', '取消退出确认'], rowHeight, headerHeight }, null, 2))
+  console.log(JSON.stringify({ ok: true, checks: ['备忘录主内容去外框并铺满', '备忘录顶部区域压缩', '备忘录筛选选中态加深', '小窗项目行紧凑行高', '小窗项目状态圆点', '小窗五个标签页和选中主题色', '小窗随内容变化并在到达上限后滚动', '服务标签页浏览器提示与主窗口一致', '停止按钮红色', '运行按钮绿色', '配置按钮琥珀色', '退出确认按钮纵向等宽', '退出确认不压页脚且内容完整', '取消退出确认'], rowHeight, headerHeight }, null, 2))
 } catch (error) {
   console.error('Browser errors:', errors)
   throw error

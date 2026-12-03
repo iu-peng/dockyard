@@ -256,10 +256,13 @@ export interface AppBackend {
   restoreProject: (id: string) => Promise<Project[]>
   showMainWindow: (view?: string) => Promise<void>
   hideQuickWindow: () => Promise<void>
+  resizeQuickWindow: (height: number) => Promise<void>
   openDataDir: () => Promise<void>
   saveMemoMarkdown: (title: string, content: string) => Promise<string>
+  saveMergedImage: (image: Blob) => Promise<string | null>
   savePdfFile: (defaultFileName: string, bytes: Uint8Array) => Promise<string | null>
   ocrImageText: (bytes: Uint8Array) => Promise<string>
+  readToolImage: (path: string) => Promise<ArrayBuffer>
   readToolFiles: (paths: string[]) => Promise<File[]>
   listPrinters: () => Promise<PrinterInfo[]>
   getPrinterCapabilities: (printer: string) => Promise<PrinterCapabilities>

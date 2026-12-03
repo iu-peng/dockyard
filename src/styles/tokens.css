@@ -20,6 +20,7 @@
   --scrollbar: rgba(255, 255, 255, .18);
   --text: #f2f3f5;
   --text-secondary: #adb3be;
+  --image-paper: #ffffff;
   --muted: #808794;
   --accent: #30d18c;
   --accent-strong: #4ce0a0;
@@ -74,6 +75,7 @@
   --scrollbar: rgba(15, 23, 42, .20);
   --text: #1c1e21;
   --text-secondary: #525866;
+  --image-paper: #ffffff;
   --muted: #767d8c;
   --accent: #0f8b66;
   --accent-strong: #0b7555;
@@ -116,6 +118,7 @@
     --bg: #eceef2; --window: #f5f6f8; --sidebar: #eceef1; --surface: #ffffff;
     --surface-raised: #ffffff; --surface-hover: #eef0f4; --surface-soft: #f2f4f7;
     --border: rgba(15, 23, 42, .11); --border-soft: rgba(15, 23, 42, .065); --border-control: rgba(15, 23, 42, .22); --scrollbar: rgba(15, 23, 42, .20);
+    --image-paper: #ffffff;
     --text: #1c1e21; --text-secondary: #525866; --muted: #767d8c;
     --accent: #0f8b66; --accent-strong: #0b7555; --accent-ink: #ffffff;
     --accent-soft: rgba(15, 139, 102, .10); --blue: #007aff; --blue-soft: rgba(0, 122, 255, .10);

@@ -1,26 +1,21 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   ArrowDown01,
   ArrowDown10,
   ArrowDownAZ,
-  ArrowLeft,
   ArrowUpDown,
   CheckCircle2,
   ChevronDown,
-  CircleAlert,
   Download,
   Eye,
   FileText,
   FolderOpen,
   LoaderCircle,
-  Plus,
   Printer,
   SlidersHorizontal,
   Trash2,
-  Upload,
-  X,
 } from 'lucide-react'
 import { Button, ConfirmDialog, FieldLabel } from '../../../components/ui'
 import { cn } from '../../../lib/cn'
@@ -31,6 +26,7 @@ import { CardFilePreviewModal } from './CardFilePreviewModal'
 import { PdfLivePreview } from './PdfLivePreview'
 import { PdfPrintModal } from './PdfPrintModal'
 import { ToolDrawer } from './ToolDrawer'
+import { MergeToolError, MergeToolFrame, MergeToolImport } from './MergeToolFrame'
 
 export interface PdfMergeToolProps {
   merge: ReturnType<typeof usePdfMerge>
@@ -145,7 +141,6 @@ const CardContent = memo(function CardContent({
 
 /** PDF 合并主内容页：空态上传铺满主区、卡片点击单文件预览、GPU FLIP 实时拖动与平滑归位、预览与导出抽屉。 */
 export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null)
   const gridRef = useRef<HTMLDivElement | null>(null)
   const slotElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const prevSlotPosRef = useRef<Map<string, { left: number; top: number }>>(new Map())
@@ -156,7 +151,6 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
   const reorderRef = useRef(merge.reorderById)
   reorderRef.current = merge.reorderById
 
-  const [dropActive, setDropActive] = useState(false)
   const [dragVisual, setDragVisual] = useState<ActiveDragVisual | null>(null)
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null)
   const [printModalOpen, setPrintModalOpen] = useState(false)
@@ -168,37 +162,6 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
   useEffect(() => {
     merge.setPreviewEnabled(activeDrawer === 'preview' || printModalOpen)
   }, [activeDrawer, merge.setPreviewEnabled, printModalOpen])
-
-  // Tauri 桌面端默认由原生窗口接管 Finder 文件拖放，订阅 onDragDropEvent 以支持拖放导入
-  useEffect(() => {
-    if (!isDesktop) return
-    let active = true
-    let unlisten: (() => void) | undefined
-    void import('@tauri-apps/api/webview')
-      .then(({ getCurrentWebview }) => getCurrentWebview().onDragDropEvent((event) => {
-        if (!active) return
-        if (event.payload.type === 'enter' || event.payload.type === 'over') {
-          setDropActive(true)
-        } else if (event.payload.type === 'leave') {
-          setDropActive(false)
-        } else if (event.payload.type === 'drop') {
-          setDropActive(false)
-          if (event.payload.paths.length > 0) {
-            void merge.addNativePaths(event.payload.paths)
-          }
-        }
-      }))
-      .then((fn) => {
-        if (active) unlisten = fn
-        else fn()
-      })
-      .catch(() => undefined)
-
-    return () => {
-      active = false
-      unlisten?.()
-    }
-  }, [isDesktop, merge.addNativePaths])
 
   useEffect(() => {
     return () => {
@@ -242,18 +205,6 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
 
     prevSlotPosRef.current = nextPositions
   }, [merge.items])
-
-  const handleOpenPicker = () => {
-    inputRef.current?.click()
-  }
-
-  const handleExternalDrop = (event: DragEvent<HTMLElement>) => {
-    event.preventDefault()
-    setDropActive(false)
-    if (event.dataTransfer.files.length > 0) {
-      void merge.addFiles(event.dataTransfer.files)
-    }
-  }
 
   const handleCardPointerDown = (event: ReactPointerEvent<HTMLDivElement>, item: MergeQueueItem) => {
     if (event.button !== 0) return
@@ -419,216 +370,148 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
   ].filter(Boolean).join(' · ') || '暂无文件'
 
   return (
-    <div
-      className="pdf-tool-stage"
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        setDropActive(true)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setDropActive(false)
-        }
-      }}
-      onDrop={handleExternalDrop}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept=".pdf,.ofd,application/pdf,application/ofd,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/svg+xml"
-        className="pdf-file-input"
-        aria-label="选择要合并的 PDF、OFD 或图片"
-        onChange={(event) => {
-          if (event.target.files) void merge.addFiles(event.target.files)
-          event.target.value = ''
-        }}
-      />
-
-      {/* 左上角悬浮返回 + 右上角抽屉入口 */}
-      <div className="tool-floating-bar">
-        <button
-          type="button"
-          className="tool-floating-back"
-          onClick={onBack}
-          aria-label="返回工具集"
-        >
-          <ArrowLeft size={14} />
-          <span>返回工具集</span>
-        </button>
-
-        <div className="tool-floating-actions">
-          <Button
-            variant="secondary"
-            disabled={isEmpty}
-            onClick={() => setActiveDrawer('preview')}
-          >
-            {merge.previewLoading ? <LoaderCircle size={13} className="spin" /> : <Eye size={14} />}
-            实时预览
-            {merge.stats.totalPages > 0 && (
-              <span className="tool-action-count">{merge.stats.totalPages} 页</span>
-            )}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={isEmpty}
-            onClick={() => {
-              setActiveDrawer(null)
-              setPrintModalOpen(true)
-            }}
-          >
-            <Printer size={14} />
-            打印
-          </Button>
-          <Button
-            variant="run"
-            disabled={isEmpty}
-            onClick={() => setActiveDrawer('export')}
-          >
-            <SlidersHorizontal size={13} />
-            导出设置
-          </Button>
-        </div>
-      </div>
-
-      {/* 主内容区：无文件时上传占位铺满主显示区；有文件后上方紧凑上传，下方栅格排序 */}
-      <div className={cn('pdf-stage-scroll', isEmpty && 'is-empty')}>
-        <div className={cn('pdf-stage-inner', isEmpty && 'is-empty')}>
-          <div
-            className={cn(
-              'pdf-upload-zone',
-              !isEmpty && 'is-compact',
-              dropActive && 'is-dragover',
-            )}
-          >
-            <div className="pdf-upload-copy">
-              <span className="pdf-upload-icon">
-                {merge.readingFiles ? <LoaderCircle size={20} className="spin" /> : <Upload size={20} />}
-              </span>
-              <div>
-                <strong>
-                  {isEmpty
-                    ? '拖放 PDF、OFD 或图片到这里，开始合并'
-                    : '继续拖放或添加 PDF、OFD、图片'}
-                </strong>
-                <span>支持单页 / 多页 PDF、OFD 电子发票及 PNG、JPG、WebP、SVG 等图片混排，自动过滤重复文件</span>
-              </div>
-            </div>
+    <>
+      <MergeToolFrame
+        title="PDF 合并"
+        onBack={onBack}
+        empty={isEmpty}
+        onDropFiles={merge.addFiles}
+        onDropPaths={isDesktop ? merge.addNativePaths : undefined}
+        actions={(
+          <>
             <Button
-              variant={isEmpty ? 'primary' : 'secondary'}
-              onClick={handleOpenPicker}
-              disabled={merge.readingFiles}
+              variant="secondary"
+              disabled={isEmpty}
+              onClick={() => setActiveDrawer('preview')}
             >
-              <Plus size={14} />
-              添加文件
+              {merge.previewLoading ? <LoaderCircle size={13} className="spin" /> : <Eye size={14} />}
+              实时预览
+              {merge.stats.totalPages > 0 && (
+                <span className="tool-action-count">{merge.stats.totalPages} 页</span>
+              )}
             </Button>
-          </div>
+            <Button
+              variant="secondary"
+              disabled={isEmpty}
+              onClick={() => {
+                setActiveDrawer(null)
+                setPrintModalOpen(true)
+              }}
+            >
+              <Printer size={14} />
+              打印
+            </Button>
+            <Button
+              variant="run"
+              disabled={isEmpty}
+              onClick={() => setActiveDrawer('export')}
+            >
+              <SlidersHorizontal size={13} />
+              导出设置
+            </Button>
+          </>
+        )}
+      >
+        <MergeToolImport
+          empty={isEmpty}
+          title={isEmpty ? '拖放 PDF、OFD 或图片到这里，开始合并' : '继续拖放或添加 PDF、OFD、图片'}
+          description="支持单页 / 多页 PDF、OFD 电子发票及 PNG、JPG、WebP、SVG 等图片混排，自动过滤重复文件"
+          accept=".pdf,.ofd,application/pdf,application/ofd,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/svg+xml"
+          inputLabel="选择要合并的 PDF、OFD 或图片"
+          buttonLabel="添加文件"
+          loading={merge.readingFiles}
+          onFiles={(files) => void merge.addFiles(files)}
+        />
 
-          {merge.errorMessage && (
-            <div className="pdf-error-banner" role="alert">
-              <CircleAlert size={14} />
-              <span>{merge.errorMessage}</span>
-              <button
-                type="button"
-                className="pdf-error-close"
-                aria-label="关闭提示"
-                title="关闭"
-                onClick={merge.clearError}
-              >
-                <X size={13} />
-              </button>
-            </div>
-          )}
+        {merge.errorMessage && <MergeToolError message={merge.errorMessage} onDismiss={merge.clearError} />}
 
-          {!isEmpty && (
-            <section className="pdf-grid-section" aria-label="合并顺序栅格">
-              <div className="pdf-grid-toolbar">
-                <div className="pdf-grid-summary">
-                  <strong>已添加 {merge.items.length} 个文件</strong>
-                  <span className="pdf-invoice-summary">
-                    发票共 <b>{merge.stats.invoiceCount}</b> 张，合计 <b>{formatYuan(merge.stats.totalCents)}</b> 元
+        {!isEmpty && (
+          <section className="pdf-grid-section" aria-label="合并顺序栅格">
+            <div className="pdf-grid-toolbar">
+              <div className="pdf-grid-summary">
+                <strong>已添加 {merge.items.length} 个文件</strong>
+                <span className="pdf-invoice-summary">
+                  发票共 <b>{merge.stats.invoiceCount}</b> 张，合计 <b>{formatYuan(merge.stats.totalCents)}</b> 元
+                </span>
+                {merge.stats.pendingInvoiceFiles > 0 && (
+                  <span className="pdf-invoice-pending">
+                    <LoaderCircle size={11} className="spin" />
+                    识别中…
                   </span>
-                  {merge.stats.pendingInvoiceFiles > 0 && (
-                    <span className="pdf-invoice-pending">
-                      <LoaderCircle size={11} className="spin" />
-                      识别中…
-                    </span>
-                  )}
-                  {merge.stats.pendingInvoiceFiles === 0 && merge.stats.unrecognizedInvoiceFiles > 0 && (
-                    <span className="pdf-invoice-unrecognized">
-                      （{merge.stats.unrecognizedInvoiceFiles} 份未识别）
-                    </span>
-                  )}
-                </div>
-                <div className="pdf-grid-actions">
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger asChild>
-                      <Button variant="secondary" size="sm" disabled={merge.items.length < 2}>
-                        <ArrowUpDown size={12} />
-                        排序
-                        <ChevronDown size={12} />
-                      </Button>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content className="dropdown-content" align="end" sideOffset={6}>
-                        <DropdownMenu.Item onSelect={merge.sortByName}>
-                          <ArrowDownAZ size={14} />
-                          按名称排序
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Separator />
-                        <DropdownMenu.Item onSelect={() => merge.sortByAmount('asc')}>
-                          <ArrowDown01 size={14} />
-                          按金额从低到高
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item onSelect={() => merge.sortByAmount('desc')}>
-                          <ArrowDown10 size={14} />
-                          按金额从高到低
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setConfirmClearOpen(true)}
-                  >
-                    <Trash2 size={13} />
-                    清空
-                  </Button>
-                </div>
+                )}
+                {merge.stats.pendingInvoiceFiles === 0 && merge.stats.unrecognizedInvoiceFiles > 0 && (
+                  <span className="pdf-invoice-unrecognized">
+                    （{merge.stats.unrecognizedInvoiceFiles} 份未识别）
+                  </span>
+                )}
               </div>
+              <div className="pdf-grid-actions">
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <Button variant="secondary" size="sm" disabled={merge.items.length < 2}>
+                      <ArrowUpDown size={12} />
+                      排序
+                      <ChevronDown size={12} />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content className="dropdown-content" align="end" sideOffset={6}>
+                      <DropdownMenu.Item onSelect={merge.sortByName}>
+                        <ArrowDownAZ size={14} />
+                        按名称排序
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator />
+                      <DropdownMenu.Item onSelect={() => merge.sortByAmount('asc')}>
+                        <ArrowDown01 size={14} />
+                        按金额从低到高
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item onSelect={() => merge.sortByAmount('desc')}>
+                        <ArrowDown10 size={14} />
+                        按金额从高到低
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmClearOpen(true)}
+                >
+                  <Trash2 size={13} />
+                  清空
+                </Button>
+              </div>
+            </div>
 
-              <div ref={gridRef} className="pdf-sort-grid">
-                {merge.items.map((item, index) => {
-                  const isDragged = dragVisual?.id === item.id
-                  return (
+            <div ref={gridRef} className="pdf-sort-grid">
+              {merge.items.map((item, index) => {
+                const isDragged = dragVisual?.id === item.id
+                return (
+                  <div
+                    key={item.id}
+                    className="pdf-grid-slot"
+                    ref={(node) => {
+                      if (node) slotElementsRef.current.set(item.id, node)
+                      else slotElementsRef.current.delete(item.id)
+                    }}
+                  >
                     <div
-                      key={item.id}
-                      className="pdf-grid-slot"
-                      ref={(node) => {
-                        if (node) slotElementsRef.current.set(item.id, node)
-                        else slotElementsRef.current.delete(item.id)
-                      }}
+                      className={cn('pdf-grid-card', isDragged && 'is-drag-slot')}
+                      onPointerDown={(event) => handleCardPointerDown(event, item)}
                     >
-                      <div
-                        className={cn('pdf-grid-card', isDragged && 'is-drag-slot')}
-                        onPointerDown={(event) => handleCardPointerDown(event, item)}
-                      >
-                        <CardContent
-                          item={item}
-                          index={index}
-                          onRemove={() => setPendingRemoveItem(item)}
-                        />
-                      </div>
+                      <CardContent
+                        item={item}
+                        index={index}
+                        onRemove={() => setPendingRemoveItem(item)}
+                      />
                     </div>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-        </div>
-      </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+      </MergeToolFrame>
 
       {/* 挂载到 document.body 的 GPU 合成浮层卡片，松手平滑归位 */}
       {dragVisual && draggedItem && createPortal(
@@ -846,6 +729,6 @@ export function PdfMergeTool({ merge, isDesktop, onBack }: PdfMergeToolProps) {
           )}
         </div>
       </ToolDrawer>
-    </div>
+    </>
   )
 }

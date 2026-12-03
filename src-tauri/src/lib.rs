@@ -14,6 +14,7 @@ mod scanner;
 mod reminders;
 mod services;
 mod telemetry;
+mod tool_files;
 
 use models::{BootstrapDto, ClipboardItemDto, IgnoredProjectDto, ProjectDto};
 use process::RuntimeState;
@@ -632,6 +633,11 @@ fn hide_quick_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn resize_quick_window(window: tauri::WebviewWindow, height: u32) -> Result<(), String> {
+    panel::resize(&window, height)
+}
+
+#[tauri::command]
 fn open_data_dir(app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     Command::new("open")
@@ -655,7 +661,7 @@ fn save_memo_markdown(app: AppHandle, title: String, content: String) -> Result<
 /// 将前端工具生成的 PDF（Base64 编码）写入用户通过系统保存对话框选择的路径。
 #[tauri::command]
 async fn save_pdf_file(path: String, base64: String) -> Result<String, String> {
-    let target = validate_pdf_save_path(&path)?;
+    let target = tool_files::validate_save_path(path.trim())?;
     let bytes = decode_base64(&base64)?;
     if !bytes.starts_with(b"%PDF-") {
         return Err("生成的数据不是有效的 PDF 文档".to_string());
@@ -667,6 +673,28 @@ async fn save_pdf_file(path: String, base64: String) -> Result<String, String> {
     })
     .await
     .map_err(|error| format!("保存 PDF 任务异常：{error}"))?
+}
+
+/// 保存 PNG 到系统保存弹窗确认的路径。
+#[tauri::command]
+async fn save_merged_image(path: String, base64: String) -> Result<String, String> {
+    if base64.len() > 96 * 1024 * 1024 {
+        return Err("导出的图片文件过大".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = decode_base64(&base64).map_err(|_| "无法读取导出的图片数据".to_string())?;
+        tool_files::write_merged_image(&path, &bytes)
+    })
+    .await
+    .map_err(|error| format!("保存图片任务异常：{error}"))?
+}
+
+#[tauri::command]
+async fn read_tool_image(path: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || tool_files::read_merge_image(Path::new(&path)))
+        .await
+        .map_err(|error| format!("读取图片任务异常：{error}"))??;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[derive(serde::Serialize)]
@@ -785,24 +813,6 @@ async fn ocr_image_text(base64: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || ocr::recognize_image_text(&bytes))
         .await
         .map_err(|error| format!("本地 OCR 任务异常：{error}"))?
-}
-
-fn validate_pdf_save_path(raw: &str) -> Result<PathBuf, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err("保存路径不能为空".to_string());
-    }
-    let target = PathBuf::from(trimmed);
-    if !target.is_absolute() {
-        return Err("保存路径必须为绝对路径".to_string());
-    }
-    let Some(parent) = target.parent() else {
-        return Err("无效的保存路径".to_string());
-    };
-    if !parent.is_dir() {
-        return Err("目标目录不存在".to_string());
-    }
-    Ok(target)
 }
 
 fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
@@ -1129,12 +1139,15 @@ pub fn run() {
             show_main_window,
             get_requested_main_view,
             hide_quick_window,
+            resize_quick_window,
             open_data_dir,
             copy_text,
             save_memo_markdown,
             save_pdf_file,
+            save_merged_image,
             ocr_image_text,
             read_tool_files,
+            read_tool_image,
             list_printers,
             get_printer_capabilities,
             print_pdf_file,
@@ -1287,18 +1300,12 @@ mod tests {
     }
 
     #[test]
-    fn decodes_base64_and_validates_pdf_save_path() {
+    fn decodes_base64() {
         assert_eq!(decode_base64("JVBERi0xLjQK").unwrap(), b"%PDF-1.4\n");
         assert_eq!(decode_base64("TQ==").unwrap(), b"M");
         assert!(decode_base64("").is_err());
         assert!(decode_base64("ABC").is_err());
         assert!(decode_base64("A=AA").is_err());
 
-        let temp = tempfile::tempdir().unwrap();
-        let ok = temp.path().join("merged.pdf");
-        assert_eq!(validate_pdf_save_path(ok.to_str().unwrap()).unwrap(), ok);
-        assert!(validate_pdf_save_path("").is_err());
-        assert!(validate_pdf_save_path("relative/merged.pdf").is_err());
-        assert!(validate_pdf_save_path("/nonexistent-dockyard-dir/merged.pdf").is_err());
     }
 }

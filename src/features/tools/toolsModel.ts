@@ -1,4 +1,4 @@
-export type ToolId = 'pdf-merge'
+export type ToolId = 'pdf-merge' | 'image-merge'
 
 export interface ToolDescriptor {
   id: ToolId
@@ -13,6 +13,12 @@ export const TOOL_ITEMS: ToolDescriptor[] = [
     id: 'pdf-merge',
     name: 'PDF 合并',
     description: '单页/多页 PDF、OFD 与图片混排合并，支持实时预览与 A4 自动方向',
+    badge: '本地处理',
+  },
+  {
+    id: 'image-merge',
+    name: '图片合并',
+    description: '按行列排列图片，调整间距并预览，导出为一张 PNG',
     badge: '本地处理',
   },
 ]
