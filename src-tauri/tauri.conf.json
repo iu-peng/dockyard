@@ -52,7 +52,7 @@
       "icons/icon.icns"
     ],
     "resources": {
-      "../node_modules/yarn/lib/cli.js": "tools/yarn/lib/cli.js",
+      "../artifacts/dockyard-yarn/cli.js": "tools/yarn/lib/cli.js",
       "../node_modules/yarn/lib/v8-compile-cache.js": "tools/yarn/lib/v8-compile-cache.js",
       "../node_modules/yarn/bin/yarn.js": "tools/yarn/bin/yarn.js",
       "../node_modules/yarn/package.json": "tools/yarn/package.json",

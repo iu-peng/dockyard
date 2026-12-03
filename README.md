@@ -102,7 +102,7 @@ src/
 
 ## Yarn 与 Node 环境
 
-应用使用用户的 `zsh -lic` 环境并读取项目 `.nvmrc`；手动命令中的显式 `nvm use` 优先。缺少项目指定的 Node 时明确报错，不自动安装或替换版本。
+安装包内置压缩的 Yarn Classic，调用离线备用 Yarn 时才在 Node 进程内解压。应用使用用户的 `zsh -lic` 环境并读取项目 `.nvmrc`；手动命令中的显式 `nvm use` 优先。缺少项目指定的 Node 时明确报错，不自动安装或替换版本。
 
 当前 Node 找不到 Yarn 时，应用为 Yarn 1 项目提供随包携带的 Yarn 1.22.22 CLI，由当前 Node 执行，不修改全局环境，不安装项目依赖。项目明确指定其他包管理器或 Yarn 2+ 时不使用该后备；当前 Node 旁的 Corepack 仅使用已有离线缓存。随包附带 Yarn 的 BSD-2-Clause 许可证。
 
@@ -158,7 +158,8 @@ pnpm build && pnpm test:tools-ui
 ## 打包
 
 ```bash
-pnpm tauri build   # 生成 .app 与 .dmg，使用本地 ad hoc 签名
+pnpm tauri build --bundles app   # 生成本地 ad hoc 签名的 .app
+bash scripts/build-dmg.sh        # 生成并校验 LZMA 压缩的 .dmg
 ```
 
 产物位置：

@@ -719,8 +719,10 @@ dependencies = [
 name = "dockyard"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "block2",
  "chrono",
+ "flate2",
  "image",
  "libc",
  "objc2",

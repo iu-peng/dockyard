@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import * as Switch from '@radix-ui/react-switch'
 import {
   Activity, ArrowRight, Battery, BatteryCharging, Bell, Check, Clipboard, Clock3, Copy, Cpu, FolderKanban, Globe, HardDrive, Laptop, LoaderCircle, NotebookPen, RefreshCw, RotateCw, Shield, Sparkles, Wifi,
@@ -7,6 +7,7 @@ import { motion } from 'motion/react'
 import { Button, IconButton } from '../../components/ui'
 import { LiveWaveBars, RollingNumber, SPRING_SMOOTH } from '../../components/ui/MotionPrimitives'
 import { proxyAppStatusText, useProxyApps } from '../../hooks/useProxyApps'
+import { useTelemetryPolling } from '../../hooks/useTelemetryPolling'
 import type { AppBackend, OverviewTelemetry } from '../../lib/backend'
 import { batteryStateText, formatBytes, formatDiskBytes, formatUptime } from '../../lib/format'
 import type { ClipboardItem, Memo, Notify, Project, ViewId } from '../../types'
@@ -45,39 +46,20 @@ export default function OverviewPage({
         ],
   )
 
-  const sampleNow = useCallback(async () => {
-    if (!backend) return
-    try {
-      const next = await backend.getOverviewTelemetry()
-      setTelemetry(next)
-      const timeLabel = new Date().toLocaleTimeString('zh-CN', { hour12: false, minute: '2-digit', second: '2-digit' })
-      setCpuSeries((prev) => {
-        const seed = prev.length === 0
-          ? [
-              { label: '15m', value: Math.min(100, Number(((next.cpuLoad15m / next.cpuCores) * 100).toFixed(1))) },
-              { label: '5m', value: Math.min(100, Number(((next.cpuLoad5m / next.cpuCores) * 100).toFixed(1))) },
-            ]
-          : prev
-        return [...seed, { label: timeLabel, value: next.cpuPercent }].slice(-8)
-      })
-    } catch (error) {
-      notify('读取系统状态失败', String(error))
-    }
-  }, [backend, notify])
-
-  useEffect(() => {
-    if (!backend) return
-    let active = true
-    const run = async () => { if (active) await sampleNow() }
-    void run()
-    const timer = window.setInterval(() => {
-      if (active && document.visibilityState === 'visible') {
-        void sampleNow()
-        setProxyRefresh((value) => value + 1)
-      }
-    }, 3000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [backend, sampleNow])
+  const handleSample = useCallback((next: OverviewTelemetry) => {
+    setTelemetry(next)
+    const timeLabel = new Date().toLocaleTimeString('zh-CN', { hour12: false, minute: '2-digit', second: '2-digit' })
+    setCpuSeries((prev) => {
+      const seed = prev.length === 0
+        ? [
+            { label: '15m', value: Math.min(100, Number(((next.cpuLoad15m / next.cpuCores) * 100).toFixed(1))) },
+            { label: '5m', value: Math.min(100, Number(((next.cpuLoad5m / next.cpuCores) * 100).toFixed(1))) },
+          ]
+        : prev
+      return [...seed, { label: timeLabel, value: next.cpuPercent }].slice(-8)
+    })
+  }, [])
+  const sampleNow = useTelemetryPolling(backend, 3000, handleSample, notify)
 
   const handleRefresh = async () => {
     if (!backend) return

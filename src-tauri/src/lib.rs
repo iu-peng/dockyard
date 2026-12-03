@@ -31,6 +31,7 @@ struct AppState {
     db: Mutex<Connection>,
     runtime: Arc<RuntimeState>,
     services: Arc<Mutex<services::ServiceManager>>,
+    overview_sampler: telemetry::OverviewSampler,
     clipboard_paused: Arc<AtomicBool>,
     data_dir: std::path::PathBuf,
 }
@@ -318,10 +319,13 @@ fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn get_overview_telemetry(app: AppHandle) -> Result<telemetry::OverviewTelemetryDto, String> {
-    let state = app.state::<AppState>();
-    let conn = state.db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
-    telemetry::collect_overview_telemetry(&conn, &state.runtime, &state.data_dir)
+async fn get_overview_telemetry(app: AppHandle) -> Result<telemetry::OverviewTelemetryDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.overview_sampler.sample(&state.db, &state.runtime, &state.data_dir)
+    })
+    .await
+    .map_err(|error| format!("读取系统状态任务失败：{error}"))?
 }
 
 #[tauri::command]
@@ -979,6 +983,7 @@ pub fn run() {
                 db: Mutex::new(conn),
                 runtime,
                 services: Arc::new(Mutex::new(services::ServiceManager::default())),
+                overview_sampler: telemetry::OverviewSampler::default(),
                 clipboard_paused: paused_flag,
                 data_dir: data_dir.clone(),
             });

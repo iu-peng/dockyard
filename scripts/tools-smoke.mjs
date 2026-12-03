@@ -575,7 +575,10 @@ try {
         if (command === 'get_theme') return Promise.resolve('light')
         if (command === 'set_theme') return Promise.resolve()
         if (command === 'get_requested_main_view') return Promise.resolve('tools')
-        if (command === 'get_overview_telemetry') return Promise.reject(new Error('not needed in tools smoke'))
+        if (command === 'get_overview_telemetry') {
+          if (!window.telemetryProbe) return Promise.resolve(null)
+          return new Promise((resolve) => window.telemetryProbe.requests.push(resolve))
+        }
         if (command === 'plugin:event|listen') {
           const id = nextId++
           listeners.set(id, args)
@@ -783,10 +786,41 @@ try {
 
   await desktopPage.getByRole('button', { name: '返回工具集' }).click()
   await desktopPage.waitForFunction(() => window.countFinderListeners('tauri://drag-drop') === 0)
+  // 4. 慢采样时复用同一个请求，隐藏窗口停止轮询，重新显示立即采样。
+  await desktopPage.clock.install()
+  await desktopPage.evaluate(() => {
+    window.telemetryProbe = { visible: true, requests: [] }
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => window.telemetryProbe.visible ? 'visible' : 'hidden',
+    })
+  })
+  await desktopPage.getByRole('button', { name: '概览', exact: true }).click()
+  await desktopPage.waitForFunction(() => window.telemetryProbe.requests.length === 1)
+  await desktopPage.clock.runFor(10000)
+  assert.equal(await desktopPage.evaluate(() => window.telemetryProbe.requests.length), 1)
+
+  await desktopPage.evaluate(() => {
+    window.telemetryProbe.visible = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.telemetryProbe.requests[0](null)
+  })
+  await desktopPage.clock.runFor(10000)
+  assert.equal(await desktopPage.evaluate(() => window.telemetryProbe.requests.length), 1)
+
+  await desktopPage.evaluate(() => {
+    window.telemetryProbe.visible = true
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await desktopPage.waitForFunction(() => window.telemetryProbe.requests.length === 2)
+  await desktopPage.getByRole('button', { name: '工具集', exact: true }).click()
+  await desktopPage.evaluate(() => window.telemetryProbe.requests[1](null))
+  await desktopPage.clock.runFor(10000)
+  assert.equal(await desktopPage.evaluate(() => window.telemetryProbe.requests.length), 2)
+
   await desktopPage.close()
 
   assert.equal(errors.length, 0, `页面不应存在未捕获异常：${errors.join('; ')}`)
-  console.log('tools smoke passed: PDF/OFD merge, print, binary Finder image import, bounded preview work, PNG render and save IPC')
+  console.log('tools smoke passed: PDF/OFD merge, print, binary Finder image import, bounded preview work, PNG render, save IPC and visibility-aware telemetry')
 } finally {
   await browser.close()
 }

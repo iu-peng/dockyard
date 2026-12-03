@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct CpuTicks {
@@ -607,37 +608,78 @@ fn query_count(conn: &Connection, sql: &str) -> u64 {
         .max(0) as u64
 }
 
-pub fn collect_overview_telemetry(
-    conn: &Connection,
+#[derive(Default)]
+pub struct OverviewSampler {
+    recent: Mutex<Option<(Instant, OverviewTelemetryDto)>>,
+}
+
+impl OverviewSampler {
+    pub fn sample(
+        &self,
+        db: &Mutex<Connection>,
+        runtime: &Arc<RuntimeState>,
+        data_dir: &Path,
+    ) -> Result<OverviewTelemetryDto, String> {
+        // 主窗口与快捷面板可以同时采样。复用同一轮采集，锁仅用于遥测。
+        let mut recent = self.recent.lock().map_err(|_| "无法锁定系统采样。".to_string())?;
+        if let Some((at, data)) = recent.as_ref() {
+            if at.elapsed() < std::time::Duration::from_millis(500) {
+                return Ok(data.clone());
+            }
+        }
+        let data = collect_overview_telemetry(db, runtime, data_dir)?;
+        *recent = Some((Instant::now(), data.clone()));
+        Ok(data)
+    }
+}
+
+struct MachineInfo {
+    chip_model: String,
+    os_version: String,
+    boot_time: Option<String>,
+    cpu_cores: u32,
+    total_mem: u64,
+}
+
+fn machine_info() -> &'static MachineInfo {
+    static MACHINE: OnceLock<MachineInfo> = OnceLock::new();
+    MACHINE.get_or_init(|| MachineInfo {
+        chip_model: run_fixed("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Apple Silicon".to_string()),
+        os_version: run_fixed("/usr/bin/sw_vers", &["-productVersion"])
+            .map(|s| format!("macOS {}", s.trim()))
+            .unwrap_or_else(|| "macOS".to_string()),
+        boot_time: run_fixed("/usr/sbin/sysctl", &["-n", "kern.boottime"]),
+        cpu_cores: run_fixed("/usr/sbin/sysctl", &["-n", "hw.ncpu"])
+            .and_then(|raw| raw.trim().parse::<u32>().ok())
+            .filter(|&count| count > 0)
+            .unwrap_or(1),
+        total_mem: run_fixed("/usr/sbin/sysctl", &["-n", "hw.memsize"])
+            .and_then(|raw| raw.trim().parse::<u64>().ok())
+            .unwrap_or(0),
+    })
+}
+
+fn collect_overview_telemetry(
+    db: &Mutex<Connection>,
     runtime: &Arc<RuntimeState>,
     data_dir: &Path,
 ) -> Result<OverviewTelemetryDto, String> {
     let now = Local::now();
-    let today = now.date_naive();
-    let days = last_seven_days(today);
-
-    let chip_model = run_fixed("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Apple Silicon".to_string());
-
-    let os_version = run_fixed("/usr/bin/sw_vers", &["-productVersion"])
-        .map(|s| format!("macOS {}", s.trim()))
-        .unwrap_or_else(|| "macOS".to_string());
+    let machine = machine_info();
 
     let host_name = run_fixed("/usr/sbin/scutil", &["--get", "LocalHostName"])
         .map(|s| format!("{}.local", s.trim()))
         .filter(|s| s != ".local")
         .unwrap_or_else(|| "Mac.local".to_string());
 
-    let uptime_seconds = run_fixed("/usr/sbin/sysctl", &["-n", "kern.boottime"])
-        .and_then(|raw| parse_boottime_seconds(&raw, now.timestamp()))
+    let uptime_seconds = machine
+        .boot_time
+        .as_deref()
+        .and_then(|raw| parse_boottime_seconds(raw, now.timestamp()))
         .unwrap_or(0);
-
-    let cpu_cores = run_fixed("/usr/sbin/sysctl", &["-n", "hw.ncpu"])
-        .and_then(|raw| raw.trim().parse::<u32>().ok())
-        .filter(|&c| c > 0)
-        .unwrap_or(1);
 
     let (cpu_load_1m, cpu_load_5m, cpu_load_15m) =
         run_fixed("/usr/sbin/sysctl", &["-n", "vm.loadavg"])
@@ -646,9 +688,7 @@ pub fn collect_overview_telemetry(
 
     let (cpu_percent, cpu_user_percent, cpu_sys_percent) = sample_cpu_usage();
 
-    let total_mem = run_fixed("/usr/sbin/sysctl", &["-n", "hw.memsize"])
-        .and_then(|raw| raw.trim().parse::<u64>().ok())
-        .unwrap_or(0);
+    let total_mem = machine.total_mem;
     let memory = run_fixed("/usr/bin/vm_stat", &[])
         .map(|raw| parse_vm_stat(&raw, total_mem))
         .unwrap_or(MemoryTelemetryDto {
@@ -678,6 +718,60 @@ pub fn collect_overview_telemetry(
 
     let network = detect_network();
 
+    let mut db_bytes = 0u64;
+    for name in ["dockyard.db", "dockyard.db-wal", "dockyard.db-shm"] {
+        if let Ok(meta) = fs::metadata(data_dir.join(name)) {
+            db_bytes = db_bytes.saturating_add(meta.len());
+        }
+    }
+    let clipboard_bytes = dir_size(&data_dir.join("clipboard"));
+    let memos_dir = data_dir.join("memos");
+    let memos_bytes = dir_size(&memos_dir);
+    let storage = StorageTelemetryDto {
+        db_bytes,
+        clipboard_bytes,
+        memos_bytes,
+        total_bytes: db_bytes.saturating_add(clipboard_bytes).saturating_add(memos_bytes),
+    };
+
+    let exported_memos = count_markdown_files(&memos_dir);
+    let (daily_activity, daily_runtime_minutes, workspace_counts) = {
+        let conn = db.lock().map_err(|_| "无法锁定数据库。".to_string())?;
+        collect_workspace_metrics(&conn, runtime, now, exported_memos)
+    };
+
+    Ok(OverviewTelemetryDto {
+        chip_model: machine.chip_model.clone(),
+        os_version: machine.os_version.clone(),
+        host_name,
+        uptime_seconds,
+        cpu_load_1m,
+        cpu_load_5m,
+        cpu_load_15m,
+        cpu_cores: machine.cpu_cores,
+        cpu_percent,
+        cpu_user_percent,
+        cpu_sys_percent,
+        memory,
+        disk,
+        battery,
+        network,
+        daily_activity,
+        daily_runtime_minutes,
+        storage,
+        workspace_counts,
+    })
+}
+
+fn collect_workspace_metrics(
+    conn: &Connection,
+    runtime: &Arc<RuntimeState>,
+    now: DateTime<Local>,
+    exported_memos: u64,
+) -> (Vec<DailyMetricDto>, Vec<DailyMetricDto>, WorkspaceCountsDto) {
+    let today = now.date_naive();
+    let first_day = today - Duration::days(6);
+    let days = last_seven_days(today);
     let mut activity_by_day: HashMap<NaiveDate, u64> = HashMap::new();
     let mut runtime_sec_by_day: HashMap<NaiveDate, u64> = HashMap::new();
 
@@ -692,8 +786,12 @@ pub fn collect_overview_telemetry(
         }
     }
 
-    if let Ok(mut stmt) = conn.prepare("SELECT project_id, started_at, ended_at FROM project_sessions") {
-        if let Ok(rows) = stmt.query_map([], |row| {
+    // RFC3339 包含时区偏移。宽松的索引下界先跳过历史数据，
+    // 再用本地日期精确过滤，兼容跨时区记录。
+    let lower_bound = (first_day - Duration::days(2)).format("%Y-%m-%d").to_string();
+    let sessions_sql = "SELECT project_id, started_at, ended_at FROM project_sessions WHERE started_at >= ?1";
+    if let Ok(mut stmt) = conn.prepare(sessions_sql) {
+        if let Ok(rows) = stmt.query_map([lower_bound], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -706,6 +804,9 @@ pub fn collect_overview_telemetry(
                 };
                 let start_local = start_dt.with_timezone(&Local);
                 let day = start_local.date_naive();
+                if day < first_day || day > today {
+                    continue;
+                }
                 *activity_by_day.entry(day).or_insert(0) += 1;
 
                 let end_local = match ended_raw.and_then(|s| DateTime::parse_from_rfc3339(&s).ok()) {
@@ -741,22 +842,6 @@ pub fn collect_overview_telemetry(
         })
         .collect();
 
-    let mut db_bytes = 0u64;
-    for name in ["dockyard.db", "dockyard.db-wal", "dockyard.db-shm"] {
-        if let Ok(meta) = fs::metadata(data_dir.join(name)) {
-            db_bytes = db_bytes.saturating_add(meta.len());
-        }
-    }
-    let clipboard_bytes = dir_size(&data_dir.join("clipboard"));
-    let memos_dir = data_dir.join("memos");
-    let memos_bytes = dir_size(&memos_dir);
-    let storage = StorageTelemetryDto {
-        db_bytes,
-        clipboard_bytes,
-        memos_bytes,
-        total_bytes: db_bytes.saturating_add(clipboard_bytes).saturating_add(memos_bytes),
-    };
-
     let workspace_counts = WorkspaceCountsDto {
         total_projects: query_count(conn, "SELECT COUNT(*) FROM projects WHERE ignored = 0"),
         runnable_projects: query_count(conn, "SELECT COUNT(*) FROM projects WHERE ignored = 0 AND runnable = 1"),
@@ -764,37 +849,46 @@ pub fn collect_overview_telemetry(
         ignored_projects: query_count(conn, "SELECT COUNT(*) FROM projects WHERE ignored = 1"),
         pinned_clipboard: query_count(conn, "SELECT COUNT(*) FROM clipboard_items WHERE pinned = 1"),
         recent_clipboard: query_count(conn, "SELECT COUNT(*) FROM clipboard_items WHERE pinned = 0"),
-        reminders_enabled: query_count(conn, "SELECT COUNT(*) FROM reminders WHERE enabled = 1"),
+        reminders_enabled: query_count(conn, "SELECT COUNT(*) FROM reminders WHERE json_extract(config, '$.enabled') = 1"),
         reminders_total: query_count(conn, "SELECT COUNT(*) FROM reminders"),
-        exported_memos: count_markdown_files(&memos_dir),
+        exported_memos: exported_memos,
     };
 
-    Ok(OverviewTelemetryDto {
-        chip_model,
-        os_version,
-        host_name,
-        uptime_seconds,
-        cpu_load_1m,
-        cpu_load_5m,
-        cpu_load_15m,
-        cpu_cores,
-        cpu_percent,
-        cpu_user_percent,
-        cpu_sys_percent,
-        memory,
-        disk,
-        battery,
-        network,
-        daily_activity,
-        daily_runtime_minutes,
-        storage,
-        workspace_counts,
-    })
+    (daily_activity, daily_runtime_minutes, workspace_counts)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_uses_the_recent_week_and_reminder_config() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn).unwrap();
+        crate::reminders::init(&conn).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO reminders (id, config) VALUES
+                 ('one', '{"enabled":true}'),
+                 ('two', '{"enabled":false}');
+               INSERT INTO project_sessions (id, project_id, project_name, started_at, ended_at) VALUES
+                 ('old', 'project', 'Demo', '2010-01-01T10:00:00+00:00', NULL);"#,
+        )
+        .unwrap();
+
+        let now = Local::now();
+        let earlier = now - Duration::minutes(1);
+        conn.execute(
+            "INSERT INTO project_sessions (id, project_id, project_name, started_at, ended_at) VALUES ('recent', 'project', 'Demo', ?1, ?2)",
+            rusqlite::params![earlier.to_rfc3339(), now.to_rfc3339()],
+        ).unwrap();
+
+        let (activity, runtime, counts) =
+            collect_workspace_metrics(&conn, &Arc::new(RuntimeState::default()), now, 0);
+        assert_eq!(activity.iter().map(|day| day.value).sum::<u64>(), 1);
+        assert_eq!(runtime.iter().map(|day| day.value).sum::<u64>(), 1);
+        assert_eq!(counts.reminders_enabled, 1);
+        assert_eq!(counts.reminders_total, 2);
+    }
 
     #[test]
     fn parses_boottime_and_loadavg() {

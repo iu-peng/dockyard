@@ -47,13 +47,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
-          pnpm tauri build --ci --target aarch64-apple-darwin --config "{\"version\":\"$VERSION\"}"
+          pnpm tauri build --ci --target aarch64-apple-darwin --bundles app --config "{\"version\":\"$VERSION\"}"
 
           bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
           app="$bundle/macos/Dockyard.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
-          codesign --verify --deep --strict "$app"
-          test -s "$bundle/dmg/Dockyard_${VERSION}_aarch64.dmg"
+          dmg="$bundle/dmg/Dockyard_${VERSION}_aarch64.dmg"
+          bash scripts/build-dmg.sh "$app" "$dmg"
+          test -s "$dmg"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Battery, BatteryCharging, Check, Clock3, Copy, Cpu, Globe, HardDrive, MemoryStick, Shield, Wifi } from 'lucide-react'
 import { backend, isTauri, type OverviewTelemetry } from '../../../lib/backend'
+import { useTelemetryPolling } from '../../../hooks/useTelemetryPolling'
 import { batteryStateText, formatBytes, formatDiskBytes, formatUptime } from '../../../lib/format'
 import { demoTelemetry } from '../../overview/overviewModel'
 import { PanelProxyApps } from './PanelProxyApps'
@@ -14,31 +15,11 @@ export interface PanelSystemProps {
 export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
   const [data, setData] = useState<OverviewTelemetry>(() => demoTelemetry([], []))
   const [copied, setCopied] = useState<string | null>(null)
-  const [proxyTick, setProxyTick] = useState(0)
-
-  const load = useCallback(async () => {
-    if (!isTauri) return
-    try {
-      setData(await backend.getOverviewTelemetry())
-    } catch (error) {
-      onFlash('读取本机状态失败', String(error))
-    }
-  }, [onFlash])
+  const load = useTelemetryPolling(isTauri ? backend : undefined, 4000, setData, onFlash)
 
   useEffect(() => {
     void load()
   }, [load, refreshSignal])
-
-  useEffect(() => {
-    if (!isTauri) return
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void load()
-        setProxyTick((v) => v + 1)
-      }
-    }, 4000)
-    return () => window.clearInterval(timer)
-  }, [load])
 
   const copyValue = async (key: string, value: string, label: string) => {
     try {
@@ -87,7 +68,7 @@ export function PanelSystem({ refreshSignal, onFlash }: PanelSystemProps) {
         )}
       </div>
 
-      <PanelProxyApps proxy={data.network.proxy} refreshSignal={refreshSignal + proxyTick} onFlash={onFlash} />
+      <PanelProxyApps proxy={data.network.proxy} refreshSignal={refreshSignal} onFlash={onFlash} />
 
       <div className="panel-sys-hero">
         <div>
